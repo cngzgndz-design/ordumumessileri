@@ -30,7 +30,7 @@
         "foregroundImage": "./assets/logo.png"
       },
       "package": "com.cengizgunduz.ordumumessilleri",
-      "versionCode": 26,
+      "versionCode": 27,
       "softwareKeyboardLayoutMode": "pan",
       "intentFilters": [],
       "permissions": []
