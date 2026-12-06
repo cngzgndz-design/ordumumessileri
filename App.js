@@ -18,7 +18,7 @@ let BannerAd = null;
 let BannerAdSize = null;
 let TestIds = null;
 
- if (REKLAMLARI_AKTIF_ET && Platform.OS !== 'web') {
+  if (REKLAMLARI_AKTIF_ET && Platform.OS !== 'web') {
   try {
     const ads = require('react-native-google-mobile-ads');
     BannerAd = ads.BannerAd;
@@ -2390,7 +2390,7 @@ export default function App() {
 
             <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#ef4444', borderWidth: 2 }]}>
               <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setSozlesmesiYaklasanlarAcikMi(!sozlesmesiYaklasanlarAcikMi)}>
-                <Text style={[styles.blokBaslikDokunmatik, { color: '#b91c1c', marginBottom: 0 }]}>🚨 Sözleşmesi Yaklaşanlar / Yenilenecekler ({sozlesmesiYaklasanListesi.length})</Text>
+                <Text style={[styles.blokBaslikDokunmatik, { color: '#b91c1c', marginBottom: 0 }]}>🚨 Sözleşme Bitimi Yaklaşanlar ({sozlesmesiYaklasanListesi.length})</Text>
                 <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#b91c1c' }}>{sozlesmesiYaklasanlarAcikMi ? '➖' : '➕'}</Text>
               </TouchableOpacity>
 
