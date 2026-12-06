@@ -4,11 +4,11 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, Modal, Linking, Platform, Image, Alert, Switch, SafeAreaView } from 'react-native';
+
 import { initializeApp, getApp } from 'firebase/app';
 import { getApps } from 'firebase/app';
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, setDoc, getDocs, getDoc, increment, writeBatch } from 'firebase/firestore';
-import { LogBox } from 'react-native';
+import { LogBox, StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, Modal, Linking, Platform, Image, Alert, Switch, SafeAreaView, LayoutAnimation, UIManager } from 'react-native';
 
 LogBox.ignoreLogs(['props.pointerEvents is deprecated']);
 
@@ -18,7 +18,7 @@ let BannerAd = null;
 let BannerAdSize = null;
 let TestIds = null;
 
- if (REKLAMLARI_AKTIF_ET && Platform.OS !== 'web') {
+ /*if (REKLAMLARI_AKTIF_ET && Platform.OS !== 'web') {
   try {
     const ads = require('react-native-google-mobile-ads');
     BannerAd = ads.BannerAd;
@@ -28,8 +28,12 @@ let TestIds = null;
     console.log("Reklam modülü yüklenemedi:", e);
   }
 } 
-
-const adUnitId = (__DEV__ && typeof TestIds !== 'undefined' && TestIds !== null) ? TestIds.BANNER : 'ca-app-pub-8577494064582289/4504789547';
+*/
+const adUnitId = (__DEV__ && typeof TestIds !== 'undefined' && TestIds !== null)
+  ? TestIds.BANNER
+  : Platform.OS === 'ios'
+    ? 'ca-app-pub-8577494064582289/9093679273'
+    : 'ca-app-pub-8577494064582289/8706666464';
 
 const firebaseConfig = {
  apiKey: "AIzaSyDyDyTUpsPc8C60cgt3kNWs3kFCY_6x9J0",
@@ -164,6 +168,21 @@ export default function App() {
   const [profilTelefonGuncelle, setProfilTelefonGuncelle] = useState('');
   const [profilSifreGuncelle, setProfilSifreGuncelle] = useState('');
 
+  // Yönetici Üye Listesi, Sıralama, Sayfalama & Düzenleme State'leri
+  const [uyelerListesi, setUyelerListesi] = useState([]);
+  const [uyeListeModalAcikMi, setUyeListeModalAcikMi] = useState(false);
+  const [uyeAramaListeMetni, setUyeAramaListeMetni] = useState('');
+  const [uyeListeSiralama, setUyeListeSiralama] = useState('tarih_yeni'); // 'tarih_yeni' | 'tarih_eski' | 'alfabetik_az' | 'alfabetik_za'
+  const [uyeListeLimitInput, setUyeListeLimitInput] = useState('5');
+  const [uyeListeMevcutSayfa, setUyeListeMevcutSayfa] = useState(1);
+  const [uyeDuzenleModalAcikMi, setUyeDuzenleModalAcikMi] = useState(false);
+  const [duzenlenenUyeId, setDuzenlenenUyeId] = useState(null);
+  const [duzenlenenUyeAdSoyad, setDuzenlenenUyeAdSoyad] = useState('');
+  const [duzenlenenUyeEmail, setDuzenlenenUyeEmail] = useState('');
+  const [duzenlenenUyeTelefon, setDuzenlenenUyeTelefon] = useState('');
+  const [duzenlenenUyeSifre, setDuzenlenenUyeSifre] = useState('');
+  const [duzenlenenUyeAdminMi, setDuzenlenenUyeAdminMi] = useState(false);
+
   const [secilenBasvuruDetay, setSecilenBasvuruDetay] = useState(null);
   const [detayModalAcikMi, setDetayModalAcikMi] = useState(false);
 
@@ -202,8 +221,22 @@ export default function App() {
 
   const [sadeceFavorilerGelsinMi, setSadeceFavorilerGelsinMi] = useState(false);
   const [favoriKurumlar, setFavoriKurumlar] = useState([]);
+  const [acikAnlasmaDetaylari, setAcikAnlasmaDetaylari] = useState({});
+
+  if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+  }
+
+  const anlasmaDetayToggle = (kurumId) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setAcikAnlasmaDetaylari(prev => ({
+      ...prev,
+      [kurumId]: !prev[kurumId]
+    }));
+  };
 
   const [ilDropdownAcikMi, setIlDropdownAcikMi] = useState(false);
+  const [ilAramaMetni, setIlAramaMetni] = useState('');
   const [ilceDropdownAcikMi, setIlceDropdownAcikMi] = useState(false);
   const [uyeDropdownAcikMi, setUyeDropdownAcikMi] = useState(false);
 
@@ -212,6 +245,7 @@ export default function App() {
   const [adminSeciliKat, setAdminSeciliKat] = useState('Hepsi');
 
   const [adminIlDrop, setAdminIlDrop] = useState(false);
+  const [adminIlAramaMetni, setAdminIlAramaMetni] = useState('');
   const [adminIlceDrop, setAdminIlceDrop] = useState(false);
   const [adminKatDrop, setAdminKatDrop] = useState(false);
 
@@ -221,6 +255,7 @@ export default function App() {
   const [yeniKategoriGeciciInput, setYeniKategoriGeciciInput] = useState('');
   
   const [formIlSecimAcikMi, setFormIlSecimAcikMi] = useState(false);
+  const [formIlAramaMetni, setFormIlAramaMetni] = useState('');
   const [formIlceSecimAcikMi, setFormIlceSecimAcikMi] = useState(false);
   const [formKatSecimAcikMi, setFormKatSecimAcikMi] = useState(false);
 
@@ -249,6 +284,8 @@ export default function App() {
 
   const yedekYukleFileInputRef = useRef(null);
 
+  const [adminGirisYaptiMi, setAdminGirisYaptiMi] = useState(false);
+
   useEffect(() => {
     const oturumKontrolEt = async () => {
       try {
@@ -258,6 +295,31 @@ export default function App() {
           setGirisYapmisKullanici(parsedUser);
           setProfilAdSoyadGuncelle(parsedUser.adSoyad || '');
           setProfilTelefonGuncelle(parsedUser.telefon || '');
+
+          if (parsedUser.id) {
+            try {
+              const userSnap = await getDoc(doc(db, "uyeler", parsedUser.id));
+              if (userSnap.exists()) {
+                const guncelAdminMi = userSnap.data().adminMi === true;
+                setAdminGirisYaptiMi(guncelAdminMi);
+                if (!guncelAdminMi) {
+                  setMevcutEkran('uye');
+                }
+                if (parsedUser.adminMi !== guncelAdminMi) {
+                  const guncelLocal = { ...parsedUser, adminMi: guncelAdminMi };
+                  setGirisYapmisKullanici(guncelLocal);
+                  await AsyncStorage.setItem('@giris_yapan_uye', JSON.stringify(guncelLocal));
+                }
+              } else {
+                setAdminGirisYaptiMi(false);
+                setMevcutEkran('uye');
+              }
+            } catch (dbErr) {
+              setAdminGirisYaptiMi(parsedUser.adminMi === true);
+            }
+          } else {
+            setAdminGirisYaptiMi(parsedUser.adminMi === true);
+          }
         }
       } catch (e) {
         console.log("Oturum okunurken hata:", e);
@@ -322,12 +384,30 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!adminGirisYaptiMi) {
+      setUyelerListesi([]);
+      return;
+    }
+    const unsubUyeler = onSnapshot(query(collection(db, "uyeler")), (snap) => {
+      const arr = [];
+      snap.forEach((d, index) => arr.push({ id: d.id, _docIndex: index, ...d.data() }));
+      setUyelerListesi(arr);
+    });
+    return () => unsubUyeler();
+  }, [adminGirisYaptiMi]);
+
+  useEffect(() => {
     if (girisYapmisKullanici && girisYapmisKullanici.id) {
       const fetchFavoriler = async () => {
         try {
           const userDoc = await getDoc(doc(db, "uyeler", girisYapmisKullanici.id));
-          if (userDoc.exists() && userDoc.data().favoriKurumlar) {
-            setFavoriKurumlar(userDoc.data().favoriKurumlar);
+          if (userDoc.exists()) {
+            const dat = userDoc.data();
+            if (dat.favoriKurumlar) {
+              setFavoriKurumlar(dat.favoriKurumlar);
+            } else {
+              setFavoriKurumlar([]);
+            }
           } else {
             setFavoriKurumlar([]);
           }
@@ -425,26 +505,6 @@ export default function App() {
     } catch (e) { console.log("Tercih kayıt hatası:", e); }
   };
 
-  const [adminGirisYaptiMi, setAdminGirisYaptiMi] = useState(false);
-  const [girilenSifre, setGirilenSifre] = useState('');
-  
-  const adminGirisKontrol = async () => {
-    try {
-      const sifreRef = doc(db, "ayarlar", "guvenlik");
-      const docSnap = await getDoc(sifreRef);
-      let veritabanindakiSifre = "nemesis123";
-      if (docSnap.exists() && docSnap.data().adminSifre) {
-        veritabanindakiSifre = docSnap.data().adminSifre;
-      }
-      if (girilenSifre === veritabanindakiSifre) {
-        setAdminGirisYaptiMi(true);
-        setGirilenSifre('');
-      } else {
-        Alert.alert("Hata", "Hatalı şifre!");
-      }
-    } catch (e) { Alert.alert("Hata", "Giriş sırasında hata: " + e.message); }
-  };
-
   const [dosyaAdi, setDosyaAdi] = useState('');
   const [dosyaUrl, setDosyaUrl] = useState(null);
 
@@ -463,6 +523,10 @@ export default function App() {
     setAdminMevcutSayfa(1);
   }, [adminLimitInput, adminSeciliIl, adminSeciliIlce, adminSeciliKat]);
 
+  useEffect(() => {
+    setUyeListeMevcutSayfa(1);
+  }, [uyeListeLimitInput, uyeAramaListeMetni, uyeListeSiralama]);
+
   const [duzenlenenId, setDuzenlenenId] = useState(null);
   const [formAcikMi, setFormAcikMi] = useState(false);
   const [onayBekleyenDuzenlenenId, setOnayBekleyenDuzenlenenId] = useState(null);
@@ -473,12 +537,21 @@ export default function App() {
   const [formBitis, setFormBitis] = useState('');
 
   const mevcutIller = ['Hepsi', ...Object.keys(TURKIYE_ILLERI_VE_ILCELERI)];
+  const filtrelenmisUyeIller = mevcutIller.filter(il =>
+    il.toLocaleLowerCase('tr-TR').includes(ilAramaMetni.toLocaleLowerCase('tr-TR'))
+  );
   const mevcutIlceler = seciliIlFiltre === 'Hepsi' ? ['Hepsi'] : ['Hepsi', ...(TURKIYE_ILLERI_VE_ILCELERI[seciliIlFiltre] || [])];
 
   const adminIllerListesi = ['Hepsi', ...Object.keys(TURKIYE_ILLERI_VE_ILCELERI)];
+  const filtrelenmisAdminIller = adminIllerListesi.filter(il =>
+    il.toLocaleLowerCase('tr-TR').includes(adminIlAramaMetni.toLocaleLowerCase('tr-TR'))
+  );
   const adminIlcelerListesi = adminSeciliIl === 'Hepsi' ? ['Hepsi'] : ['Hepsi', ...(TURKIYE_ILLERI_VE_ILCELERI[adminSeciliIl] || [])];
 
   const formIllerListesi = Object.keys(TURKIYE_ILLERI_VE_ILCELERI);
+  const filtrelenmisFormIller = formIllerListesi.filter(il =>
+    il.toLocaleLowerCase('tr-TR').includes(formIlAramaMetni.toLocaleLowerCase('tr-TR'))
+  );
   const formIlcelerListesi = TURKIYE_ILLERI_VE_ILCELERI[formSeciliIl] || [];
 
   const tarihFormatla = (dateObj) => {
@@ -494,6 +567,25 @@ export default function App() {
     const ay = String(d.getMonth() + 1).padStart(2, '0');
     const yil = d.getFullYear();
     return `${gun}${ay}${yil}`;
+  };
+
+  const uyelikTarihiTimestampAl = (uye) => {
+    const raw = uye && uye.kayitTarihi ? String(uye.kayitTarihi).trim() : '';
+    const mDdmmyyyy = raw.match(/^(\d{2})(\d{2})(\d{4})$/);
+    if (mDdmmyyyy) {
+      const gun = parseInt(mDdmmyyyy[1], 10);
+      const ay = parseInt(mDdmmyyyy[2], 10) - 1;
+      const yil = parseInt(mDdmmyyyy[3], 10);
+      return new Date(yil, ay, gun).getTime();
+    }
+    const mNoktali = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (mNoktali) {
+      const gun = parseInt(mNoktali[1], 10);
+      const ay = parseInt(mNoktali[2], 10) - 1;
+      const yil = parseInt(mNoktali[3], 10);
+      return new Date(yil, ay, gun).getTime();
+    }
+    return 0;
   };
 
   const formMenuKapatTumunu = () => {
@@ -587,12 +679,21 @@ export default function App() {
           telefon: authTelefon.trim() || '',
           sifre: sifrelenmisSifre,
           favoriKurumlar: [],
+          adminMi: false,
           kayitTarihi: getFormatliTarihStr()
         };
         const docRef = await addDoc(collection(db, "uyeler"), yeniUyeVerisi);
-        const olusturulanUye = { id: docRef.id, adSoyad: authAdSoyad.trim(), email: authEmail.trim(), telefon: authTelefon.trim() };
+        const olusturulanUye = {
+          id: docRef.id,
+          adSoyad: authAdSoyad.trim(),
+          email: authEmail.trim(),
+          telefon: authTelefon.trim(),
+          adminMi: false
+        };
         
         setGirisYapmisKullanici(olusturulanUye);
+        setAdminGirisYaptiMi(false);
+        setMevcutEkran('uye');
         await AsyncStorage.setItem('@giris_yapan_uye', JSON.stringify(olusturulanUye));
 
         setProfilAdSoyadGuncelle(authAdSoyad.trim());
@@ -608,12 +709,22 @@ export default function App() {
           const dat = docSnap.data();
           const dbSifreCozulmus = sifreCoz(dat.sifre);
           if (dat.email.toLowerCase() === authEmail.trim().toLowerCase() && (dat.sifre === authSifre || dbSifreCozulmus === authSifre)) {
-            bulunanUye = { id: docSnap.id, adSoyad: dat.adSoyad || '', email: dat.email, telefon: dat.telefon };
+            bulunanUye = {
+              id: docSnap.id,
+              adSoyad: dat.adSoyad || '',
+              email: dat.email,
+              telefon: dat.telefon,
+              adminMi: dat.adminMi === true
+            };
           }
         });
 
         if (bulunanUye) {
           setGirisYapmisKullanici(bulunanUye);
+          setAdminGirisYaptiMi(bulunanUye.adminMi === true);
+          if (!bulunanUye.adminMi) {
+            setMevcutEkran('uye');
+          }
           await AsyncStorage.setItem('@giris_yapan_uye', JSON.stringify(bulunanUye));
 
           setProfilAdSoyadGuncelle(bulunanUye.adSoyad || '');
@@ -683,6 +794,8 @@ export default function App() {
       await deleteDoc(doc(db, "uyeler", girisYapmisKullanici.id));
       await AsyncStorage.removeItem('@giris_yapan_uye');
       setGirisYapmisKullanici(null);
+      setAdminGirisYaptiMi(false);
+      setMevcutEkran('uye');
       setProfilModalAcikMi(false);
       
       if (Platform.OS === 'web') {
@@ -698,6 +811,160 @@ export default function App() {
       }
     }
   };
+
+  // Yönetici Paneli: Üye Düzenleme, Silme, Sıralama & Sayfalama Fonksiyonları
+  const uyeDuzenleAc = (uye) => {
+    setDuzenlenenUyeId(uye.id);
+    setDuzenlenenUyeAdSoyad(uye.adSoyad || '');
+    setDuzenlenenUyeEmail(uye.email || '');
+    setDuzenlenenUyeTelefon(uye.telefon || '');
+    setDuzenlenenUyeSifre('');
+    setDuzenlenenUyeAdminMi(uye.adminMi === true);
+    setUyeListeModalAcikMi(false);
+    setUyeDuzenleModalAcikMi(true);
+  };
+
+  const uyeBilgileriniKaydetAdmin = async () => {
+    if (!duzenlenenUyeId) return;
+    if (!duzenlenenUyeEmail.trim()) {
+      Alert.alert("Uyarı", "E-posta adresi boş olamaz.");
+      return;
+    }
+
+    try {
+      const guncellemeVerisi = {
+        adSoyad: duzenlenenUyeAdSoyad.trim(),
+        email: duzenlenenUyeEmail.trim(),
+        telefon: duzenlenenUyeTelefon.trim(),
+        adminMi: Boolean(duzenlenenUyeAdminMi),
+      };
+      if (duzenlenenUyeSifre.trim()) {
+        guncellemeVerisi.sifre = sifrele(duzenlenenUyeSifre.trim());
+      }
+
+      await updateDoc(doc(db, "uyeler", duzenlenenUyeId), guncellemeVerisi);
+
+      if (girisYapmisKullanici && girisYapmisKullanici.id === duzenlenenUyeId) {
+        const guncelKullanici = {
+          ...girisYapmisKullanici,
+          adSoyad: guncellemeVerisi.adSoyad,
+          email: guncellemeVerisi.email,
+          telefon: guncellemeVerisi.telefon,
+          adminMi: guncellemeVerisi.adminMi,
+        };
+        setGirisYapmisKullanici(guncelKullanici);
+        setProfilAdSoyadGuncelle(guncellemeVerisi.adSoyad);
+        setProfilTelefonGuncelle(guncellemeVerisi.telefon);
+        setAdminGirisYaptiMi(guncellemeVerisi.adminMi);
+        if (!guncellemeVerisi.adminMi) {
+          setMevcutEkran('uye');
+        }
+        await AsyncStorage.setItem('@giris_yapan_uye', JSON.stringify(guncelKullanici));
+      }
+
+      setDuzenlenenUyeSifre('');
+      setUyeDuzenleModalAcikMi(false);
+      setUyeListeModalAcikMi(true);
+
+      if (Platform.OS === 'web') {
+        window.alert("✅ Üye bilgileri başarıyla güncellendi!");
+      } else {
+        Alert.alert("Başarılı", "✅ Üye bilgileri başarıyla güncellendi!");
+      }
+    } catch (e) {
+      if (Platform.OS === 'web') {
+        window.alert("Hata: " + e.message);
+      } else {
+        Alert.alert("Hata", "Üye güncellenirken hata oluştu: " + e.message);
+      }
+    }
+  };
+
+  const uyeKaydiniSilAdmin = async (uye) => {
+    if (!uye || !uye.id) return;
+
+    const silinsinMi = Platform.OS === 'web'
+      ? window.confirm(`${uye.adSoyad || uye.email} adlı üyeyi kalıcı olarak silmek istediğinize emin misiniz?`)
+      : await new Promise((resolve) => {
+          Alert.alert(
+            "Üyeyi Sil",
+            `${uye.adSoyad || uye.email} adlı üyeyi kalıcı olarak silmek istediğinize emin misiniz?`,
+            [
+              { text: "İptal", onPress: () => resolve(false), style: "cancel" },
+              { text: "Evet, Sil", onPress: () => resolve(true), style: "destructive" }
+            ]
+          );
+        });
+
+    if (!silinsinMi) return;
+
+    try {
+      await deleteDoc(doc(db, "uyeler", uye.id));
+
+      if (girisYapmisKullanici && girisYapmisKullanici.id === uye.id) {
+        await AsyncStorage.removeItem('@giris_yapan_uye');
+        setGirisYapmisKullanici(null);
+        setAdminGirisYaptiMi(false);
+        setMevcutEkran('uye');
+        setUyeListeModalAcikMi(false);
+      }
+
+      if (Platform.OS === 'web') {
+        window.alert("Üye kaydı silindi.");
+      } else {
+        Alert.alert("Başarılı", "Üye kaydı silindi.");
+      }
+    } catch (e) {
+      if (Platform.OS === 'web') {
+        window.alert("Hata: " + e.message);
+      } else {
+        Alert.alert("Hata", "Üye silinirken hata oluştu: " + e.message);
+      }
+    }
+  };
+
+  const filtrelenmisUyelerListesi = useMemo(() => {
+    const q = uyeAramaListeMetni.trim().toLocaleLowerCase('tr-TR');
+    const aramaSonucu = !q
+      ? [...uyelerListesi]
+      : uyelerListesi.filter(u =>
+          (u.adSoyad || '').toLocaleLowerCase('tr-TR').includes(q) ||
+          (u.email || '').toLocaleLowerCase('tr-TR').includes(q) ||
+          (u.telefon || '').toLocaleLowerCase('tr-TR').includes(q)
+        );
+
+    aramaSonucu.sort((a, b) => {
+      if (uyeListeSiralama === 'alfabetik_az') {
+        return (a.adSoyad || a.email || '').localeCompare(b.adSoyad || b.email || '', 'tr-TR', { sensitivity: 'base' });
+      }
+      if (uyeListeSiralama === 'alfabetik_za') {
+        return (b.adSoyad || b.email || '').localeCompare(a.adSoyad || a.email || '', 'tr-TR', { sensitivity: 'base' });
+      }
+      const tsA = uyelikTarihiTimestampAl(a);
+      const tsB = uyelikTarihiTimestampAl(b);
+      if (tsA !== tsB) {
+        return uyeListeSiralama === 'tarih_eski' ? tsA - tsB : tsB - tsA;
+      }
+      return uyeListeSiralama === 'tarih_eski'
+        ? (a._docIndex ?? 0) - (b._docIndex ?? 0)
+        : (b._docIndex ?? 0) - (a._docIndex ?? 0);
+    });
+
+    return aramaSonucu;
+  }, [uyelerListesi, uyeAramaListeMetni, uyeListeSiralama]);
+
+  const parsedUyeListeLimit = parseInt(uyeListeLimitInput);
+  const uyeListeLimit = (!uyeListeLimitInput || isNaN(parsedUyeListeLimit) || parsedUyeListeLimit <= 0)
+    ? filtrelenmisUyelerListesi.length
+    : Math.min(parsedUyeListeLimit, filtrelenmisUyelerListesi.length);
+
+  const uyeListeToplamSayfa = Math.ceil(filtrelenmisUyelerListesi.length / (uyeListeLimit || 1)) || 1;
+  const gecerliUyeListeSayfa = Math.min(uyeListeMevcutSayfa, uyeListeToplamSayfa);
+  const uyeListeBaslangicIndex = (gecerliUyeListeSayfa - 1) * (uyeListeLimit || filtrelenmisUyelerListesi.length || 1);
+  const sayfalanmisUyelerListesi = filtrelenmisUyelerListesi.slice(
+    uyeListeBaslangicIndex,
+    uyeListeBaslangicIndex + (uyeListeLimit || filtrelenmisUyelerListesi.length)
+  );
 
   const yeniBannerFormunuAcVeyaKapat = () => {
     if (!yeniBannerFormAcikMi) {
@@ -1429,10 +1696,16 @@ export default function App() {
   };
 
   const adminSifreGuncelle = async () => {
-    if (!yeniSifreForm) { Alert.alert("Uyarı", "Lütfen yeni bir şifre girin."); return; }
+    if (!yeniSifreForm.trim()) { Alert.alert("Uyarı", "Lütfen yeni bir şifre girin."); return; }
+    if (!girisYapmisKullanici || !girisYapmisKullanici.id) {
+      Alert.alert("Hata", "Aktif yönetici oturumu bulunamadı.");
+      return;
+    }
     try {
-      await setDoc(doc(db, "ayarlar", "guvenlik"), { adminSifre: yeniSifreForm });
-      Alert.alert("Başarılı", "Yönetici şifresi güncellendi!");
+      await updateDoc(doc(db, "uyeler", girisYapmisKullanici.id), {
+        sifre: sifrele(yeniSifreForm.trim())
+      });
+      Alert.alert("Başarılı", "Giriş şifreniz güncellendi!");
       setYeniSifreForm('');
       setSifreDegistirModalAcikMi(false);
     } catch (e) { Alert.alert("Hata", "Hata: " + e.message); }
@@ -1495,7 +1768,7 @@ export default function App() {
     setReklamFormBaslangic(s.baslangic || '');
     setReklamFormBitis(s.bitis || '');
     setReklamFormAktif(s.aktif === true || s.aktif === 'true' || s.aktif === 1 || s.aktif === 'Aktif');
-    setReklamYonetimModalAcikMi(false); // <--- ÇIKIŞ/KİLİTLENME SORUNUNU ÖNLEMEK İÇİN ÖNCE REKLAM YÖNETİMİ MODALI KAPATILIYOR
+    setReklamYonetimModalAcikMi(false);
     setReklamDuzenleModalAcikMi(true);
   };
 
@@ -1726,6 +1999,13 @@ export default function App() {
     Linking.openURL(tamUrl).catch(() => Alert.alert("Hata", "Bağlantı açılamadı."));
   };
 
+  const siralamaSecenekleri = [
+    { key: 'tarih_yeni', label: '🗓️ Yeni Üye' },
+    { key: 'tarih_eski', label: '🗓️ Eski Üye' },
+    { key: 'alfabetik_az', label: '🔤 A → Z' },
+    { key: 'alfabetik_za', label: '🔤 Z → A' },
+  ];
+
   return (
     <SafeAreaView style={styles.safeAreaKonteyner}>
       <ScrollView style={styles.anaScrollKonteyner} contentContainerStyle={styles.anaScrollIcerik} showsVerticalScrollIndicator={true}>
@@ -1778,16 +2058,18 @@ export default function App() {
           <View style={{ width: 40 }} />
         </View>
 
-        <View style={styles.navBar}>
-          <TouchableOpacity style={[styles.navButon, mevcutEkran === 'uye' && styles.aktifNav]} onPress={() => setMevcutEkran('uye')}>
-            <Text style={[styles.navYazi, mevcutEkran === 'uye' && {color: '#fff'}]}>Üye Ekranı</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.navButon, mevcutEkran === 'admin' && styles.aktifNav]} onPress={() => setMevcutEkran('admin')}>
-            <Text style={[styles.navYazi, mevcutEkran === 'admin' && {color: '#fff'}]}>🛡️ Yönetim Paneli</Text>
-          </TouchableOpacity>
-        </View>
+        {adminGirisYaptiMi && (
+          <View style={styles.navBar}>
+            <TouchableOpacity style={[styles.navButon, mevcutEkran === 'uye' && styles.aktifNav]} onPress={() => setMevcutEkran('uye')}>
+              <Text style={[styles.navYazi, mevcutEkran === 'uye' && {color: '#fff'}]}>Üye Ekranı</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.navButon, mevcutEkran === 'admin' && styles.aktifNav]} onPress={() => setMevcutEkran('admin')}>
+              <Text style={[styles.navYazi, mevcutEkran === 'admin' && {color: '#fff'}]}>🛡️ Yönetim Paneli</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
-        {mevcutEkran === 'uye' && (
+        {(mevcutEkran === 'uye' || !adminGirisYaptiMi) && (
           <View style={{ width: '100%' }}>
             
             <View style={styles.gridMenuKapsul}>
@@ -1867,26 +2149,63 @@ export default function App() {
 
                   {sayfalanmisUyeIsletmeler.length > 0 ? (
                     sayfalanmisUyeIsletmeler.map(item => {
-                      const favorideMi = favoriKurumlar.includes(item.id);
+                      const favoriMi = favoriKurumlar.includes(item.id);
+                      const detayAcikMi = !!acikAnlasmaDetaylari[item.id];
                       return (
-                        <View key={item.id} style={styles.kart}>
-                          <TouchableOpacity style={{ position: 'absolute', top: 10, right: 10, zIndex: 10, padding: 4 }} onPress={() => favoriToggleEt(item.id)}>
-                            <Text style={{ fontSize: 20 }}>{favorideMi ? '⭐' : '☆'}</Text>
-                          </TouchableOpacity>
-                          <View style={[styles.kartSol, { paddingRight: 25 }]}>
-                            <Text style={styles.kartIsim}>{item.ad}</Text>
-                            <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
-                            <Text style={styles.tarihEtiket}>Süre: {item.baslangic} - {item.bitis}</Text>
-                          </View>
-                          <View style={styles.kartSagKonteyner}>
-                            <View style={styles.kartSag}>
-                              <Text style={styles.indirimOrani} numberOfLines={2}>{item.indirim || 'Anlaşmalı'}</Text>
-                              <Text style={styles.indirimEtiket}>AVANTAJ</Text>
+                        <View key={item.id} style={styles.uyeKartKapsul}>
+                          <View style={styles.uyeKartUstSatir}>
+                            <View style={styles.kartSol}>
+                              <Text style={styles.kartIsim}>{item.ad}</Text>
+                              <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
+                              <Text style={[styles.tarihEtiket, { marginBottom: 0 }]}>Süre: {item.baslangic} - {item.bitis}</Text>
                             </View>
-                            <TouchableOpacity style={styles.yolTarifiButon} onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
-                              <Text style={styles.yolTarifiYazi}>📍 Yol Tarifi</Text>
-                            </TouchableOpacity>
+
+                            <View style={styles.uyeKartSagIslemAlani}>
+                              <TouchableOpacity
+                                style={[
+                                  styles.favoriYildizButon,
+                                  favoriMi && styles.favoriYildizButonAktif,
+                                ]}
+                                onPress={() => favoriToggleEt(item.id)}
+                                activeOpacity={0.75}
+                              >
+                                <Text
+                                  style={[
+                                    styles.favoriYildizIkon,
+                                    favoriMi && styles.favoriYildizIkonAktif,
+                                  ]}
+                                >
+                                  {favoriMi ? '⭐' : '☆'}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.favoriYildizYazi,
+                                    favoriMi && styles.favoriYildizYaziAktif,
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {favoriMi ? 'Favorilerde' : 'Favorilere Ekle'}
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
                           </View>
+
+                          <TouchableOpacity 
+                            style={styles.anlasmaDetayBaslikButon} 
+                            activeOpacity={0.75}
+                            onPress={() => anlasmaDetayToggle(item.id)}
+                          >
+                            <Text style={styles.anlasmaDetayBaslikYazi}>📋 Anlaşma Detayı</Text>
+                            <Text style={styles.anlasmaDetayOkYazi}>{detayAcikMi ? '▲ Gizle' : '▼ Gör'}</Text>
+                          </TouchableOpacity>
+
+                          {detayAcikMi && (
+                            <View style={styles.anlasmaDetayAcilirKutu}>
+                              <Text style={styles.anlasmaDetayMetni}>
+                                {item.indirim || 'Anlaşmalı kurum avantajı geçerlidir.'}
+                              </Text>
+                            </View>
+                          )}
                         </View>
                       );
                     })
@@ -1952,7 +2271,7 @@ export default function App() {
               </View>
             ) : null}
 
-            {(googleAdsBannerAktifMi || Platform.OS === 'ios') && REKLAMLARI_AKTIF_ET && Platform.OS !== 'web' && BannerAd && BannerAdSize && (
+            {googleAdsBannerAktifMi && REKLAMLARI_AKTIF_ET && Platform.OS !== 'web' && BannerAd && BannerAdSize && (
               <View style={{ width: '100%', alignItems: 'center', marginVertical: 8 }}>
                 <BannerAd
                   unitId={adUnitId}
@@ -1966,418 +2285,148 @@ export default function App() {
           </View>
         )}
 
-        {mevcutEkran === 'admin' && (
+        {mevcutEkran === 'admin' && adminGirisYaptiMi && (
           <View style={{ width: '100%' }}>
-            {!adminGirisYaptiMi ? (
-              <View style={styles.loginKonteyner}>
-                <Text style={styles.loginBaslik}>🛡️ Yönetici Girişi</Text>
-                <TextInput style={styles.inputField} placeholder="Yönetici Şifresi" secureTextEntry={true} value={girilenSifre} onChangeText={setGirilenSifre} />
-                <TouchableOpacity style={[styles.kaydetButon, { backgroundColor: '#00205B' }]} onPress={adminGirisKontrol}>
-                  <Text style={styles.kaydetButonYazi}>Sisteme Giriş Yap</Text>
+            <View style={styles.adminBlok}>
+              <Text style={styles.blokBaslik}>💾 Veri Yedekleme & Geri Yükleme</Text>
+              <View style={styles.satir}>
+                <TouchableOpacity 
+                  style={[styles.kaydetButon, { flex: 1, backgroundColor: '#4B9B28', marginRight: 5, marginTop: 0 }]} 
+                  onPress={veritabaniniYedekle}
+                >
+                  <Text style={styles.kaydetButonYazi}>📥 Yedek İndir</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.kaydetButon, { flex: 1, backgroundColor: '#007A87', marginLeft: 5, marginTop: 0 }]} 
+                  onPress={yedekYuklemeIsleminiBaslat}
+                >
+                  <Text style={styles.kaydetButonYazi}>📤 Yedek Yükle</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
-              <View style={{ width: '100%' }}>
-                
-                <View style={styles.adminBlok}>
-                  <Text style={styles.blokBaslik}>💾 Veri Yedekleme & Geri Yükleme</Text>
-                  <View style={styles.satir}>
-                    <TouchableOpacity 
-                      style={[styles.kaydetButon, { flex: 1, backgroundColor: '#4B9B28', marginRight: 5, marginTop: 0 }]} 
-                      onPress={veritabaniniYedekle}
-                    >
-                      <Text style={styles.kaydetButonYazi}>📥 Yedek İndir</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                      style={[styles.kaydetButon, { flex: 1, backgroundColor: '#007A87', marginLeft: 5, marginTop: 0 }]} 
-                      onPress={yedekYuklemeIsleminiBaslat}
-                    >
-                      <Text style={styles.kaydetButonYazi}>📤 Yedek Yükle</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+            </View>
 
-                <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#f59e0b', borderWidth: 2 }]}>
-                  <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setOnayBekleyenlerAcikMi(!onayBekleyenlerAcikMi)}>
-                    <Text style={[styles.blokBaslikDokunmatik, { color: '#d97706', marginBottom: 0 }]}>⏳ Onay Bekleyen Kurumlar ({onayBekleyenler.length})</Text>
-                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#d97706' }}>{onayBekleyenlerAcikMi ? '➖' : '➕'}</Text>
-                  </TouchableOpacity>
+            <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#f59e0b', borderWidth: 2 }]}>
+              <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setOnayBekleyenlerAcikMi(!onayBekleyenlerAcikMi)}>
+                <Text style={[styles.blokBaslikDokunmatik, { color: '#d97706', marginBottom: 0 }]}>⏳ Onay Bekleyen Kurumlar ({onayBekleyenler.length})</Text>
+                <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#d97706' }}>{onayBekleyenlerAcikMi ? '➖' : '➕'}</Text>
+              </TouchableOpacity>
 
-                  {onayBekleyenlerAcikMi && (
-                    <View style={{ marginTop: 15 }}>
-                      {onayBekleyenler.length > 0 ? (
-                        onayBekleyenler.map(item => (
-                          <View key={item.id} style={[styles.kart, { backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}>
-                            <View style={styles.kartSol}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                {item.dosyaUrl ? (
-                                  <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
-                                    <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
-                                  </TouchableOpacity>
-                                ) : null}
-                                <View style={{ flex: 1 }}>
-                                  <Text style={styles.kartIsim}>{item.ad}</Text>
-                                  <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
-                                    <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - <Text style={{ color: '#d97706', fontWeight: 'bold' }}>{item.kategori}</Text></Text>
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-                              <Text style={styles.tarihEtiket}>Avantaj: {item.indirim} | Süre: {item.baslangic} - {item.bitis}</Text>
-                              
-                              {item.ekleyenUye ? (
-                                <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#fef3c7', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#f59e0b', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
-                                  <Text style={{ fontSize: 11, color: '#92400e', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                            <View style={{ flexDirection: 'column', gap: 5, alignItems: 'center' }}>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0', width: 90, alignItems: 'center' }]} onPress={() => onayBekleyenKurumuOnayla(item)}>
-                                <Text style={{ color: '#166534', fontSize: 11, fontWeight: 'bold' }}>✔️ Onayla</Text>
+              {onayBekleyenlerAcikMi && (
+                <View style={{ marginTop: 15 }}>
+                  {onayBekleyenler.length > 0 ? (
+                    onayBekleyenler.map(item => (
+                      <View key={item.id} style={[styles.kart, { backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}>
+                        <View style={styles.kartSol}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                            {item.dosyaUrl ? (
+                              <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
+                                <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
                               </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff', width: 90, alignItems: 'center' }]} onPress={() => onayBekleyenDuzenleHazirlik(item)}>
-                                <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Düzenle</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={styles.yolTarifiButon} onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
-                                <Text style={styles.yolTarifiYazi}>📍 Yol Tarifi</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca', width: 90, alignItems: 'center' }]} onPress={() => onayBekleyenKurumSil(item.id)}>
-                                <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
+                            ) : null}
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.kartIsim}>{item.ad}</Text>
+                              <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
+                                <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - <Text style={{ color: '#d97706', fontWeight: 'bold' }}>{item.kategori}</Text></Text>
                               </TouchableOpacity>
                             </View>
                           </View>
-                        ))
-                      ) : (
-                        <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Onay bekleyen yeni kurum başvurusu bulunmuyor.</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-
-                <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#ef4444', borderWidth: 2 }]}>
-                  <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setSozlesmesiYaklasanlarAcikMi(!sozlesmesiYaklasanlarAcikMi)}>
-                    <Text style={[styles.blokBaslikDokunmatik, { color: '#b91c1c', marginBottom: 0 }]}>🚨 Sözleşmesi Yaklaşanlar / Yenileme Bekleyenler ({sozlesmesiYaklasanListesi.length})</Text>
-                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#b91c1c' }}>{sozlesmesiYaklasanlarAcikMi ? '➖' : '➕'}</Text>
-                  </TouchableOpacity>
-
-                  {sozlesmesiYaklasanlarAcikMi && (
-                    <View style={{ marginTop: 15 }}>
-                      <Text style={{ fontSize: 11, color: '#b91c1c', marginBottom: 10, fontWeight: '600' }}>⚠️ Aşağıdaki kurumların sözleşme bitiş tarihine 1 aydan az süre kalmıştır.</Text>
-                      {sozlesmesiYaklasanListesi.length > 0 ? (
-                        sozlesmesiYaklasanListesi.map(item => (
-                          <View key={item.id} style={[styles.kart, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]}>
-                            <View style={styles.kartSol}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                {item.dosyaUrl ? (
-                                  <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
-                                    <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
-                                  </TouchableOpacity>
-                                ) : null}
-                                <View style={{ flex: 1 }}>
-                                  <Text style={styles.kartIsim}>{item.ad}</Text>
-                                  <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
-                                    <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-                              <Text style={[styles.tarihEtiket, { color: '#b91c1c', fontWeight: 'bold' }]}>Bitiş Tarihi: {item.bitis}</Text>
-                              
-                              {item.ekleyenUye ? (
-                                <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#fef2f2', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#fecaca', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
-                                  <Text style={{ fontSize: 11, color: '#991b1b', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                            <View style={{ flexDirection: 'column', gap: 5 }}>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
-                                <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Güncelle</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: item.aktifMi === false ? '#dcfce7' : '#fef08a', borderColor: item.aktifMi === false ? '#bbf7d0' : '#fde047' }]} onPress={() => kurumAktifPasifDegistir(item)}>
-                                <Text style={{ color: item.aktifMi === false ? '#166534' : '#854d0e', fontSize: 11, fontWeight: 'bold' }}>{item.aktifMi === false ? '🟢 Aktif Yap' : '🟡 Pasif Yap'}</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
-                                <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        ))
-                      ) : (
-                        <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Sözleşme süresi yaklaşan kurum bulunmuyor.</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-
-                <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#64748b', borderWidth: 2 }]}>
-                  <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setSozlesmesiBitenlerAcikMi(!sozlesmesiBitenlerAcikMi)}>
-                    <Text style={[styles.blokBaslikDokunmatik, { color: '#475569', marginBottom: 0 }]}>🔴 Sözleşmesi Bitenler ({sozlesmesiBitenListesi.length})</Text>
-                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#475569' }}>{sozlesmesiBitenlerAcikMi ? '➖' : '➕'}</Text>
-                  </TouchableOpacity>
-
-                  {sozlesmesiBitenlerAcikMi && (
-                    <View style={{ marginTop: 15 }}>
-                      <Text style={{ fontSize: 11, color: '#64748b', marginBottom: 10, fontWeight: '600' }}>ℹ️ Aşağıdaki kurumların sözleşme süresi dolmuş olup süre uzatılması beklenmektedir.</Text>
-                      {sozlesmesiBitenListesi.length > 0 ? (
-                        sozlesmesiBitenListesi.map(item => (
-                          <View key={item.id} style={[styles.kart, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}>
-                            <View style={styles.kartSol}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                {item.dosyaUrl ? (
-                                  <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
-                                    <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
-                                  </TouchableOpacity>
-                                ) : null}
-                                <View style={{ flex: 1 }}>
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                    <Text style={styles.kartIsim}>{item.ad}</Text>
-                                    <View style={{ backgroundColor: '#fef2f2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#fecaca' }}>
-                                      <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#b91c1c' }}>PASİF</Text>
-                                    </View>
-                                  </View>
-                                  <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
-                                    <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-                              <Text style={[styles.tarihEtiket, { color: '#b91c1c', fontWeight: 'bold' }]}>Bitiş Tarihi (Doldu): {item.bitis}</Text>
-                              
-                              {item.ekleyenUye ? (
-                                <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#f1f5f9', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
-                                  <Text style={{ fontSize: 11, color: '#334155', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                            <View style={{ flexDirection: 'column', gap: 5 }}>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
-                                <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Süreyi Uzat</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
-                                <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        ))
-                      ) : (
-                        <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Sözleşmesi biten kurum bulunmuyor.</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-
-                <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#475569', borderWidth: 2 }]}>
-                  <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setPasifOlanlarAcikMi(!pasifOlanlarAcikMi)}>
-                    <Text style={[styles.blokBaslikDokunmatik, { color: '#334155', marginBottom: 0 }]}>🟡 Pasif Olanlar ({pasifOlanlarListesi.length})</Text>
-                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#334155' }}>{pasifOlanlarAcikMi ? '➖' : '➕'}</Text>
-                  </TouchableOpacity>
-
-                  {pasifOlanlarAcikMi && (
-                    <View style={{ marginTop: 15 }}>
-                      <Text style={{ fontSize: 11, color: '#475569', marginBottom: 10, fontWeight: '600' }}>ℹ️ Sözleşme süresi devam ettiği halde manuel olarak pasife alınan kurumlar aşağıda listelenmektedir.</Text>
-                      {pasifOlanlarListesi.length > 0 ? (
-                        pasifOlanlarListesi.map(item => (
-                          <View key={item.id} style={[styles.kart, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}>
-                            <View style={styles.kartSol}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                {item.dosyaUrl ? (
-                                  <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
-                                    <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
-                                  </TouchableOpacity>
-                                ) : null}
-                                <View style={{ flex: 1 }}>
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                    <Text style={styles.kartIsim}>{item.ad}</Text>
-                                    <View style={{ backgroundColor: '#fef08a', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#fde047' }}>
-                                      <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#854d0e' }}>PASİF</Text>
-                                    </View>
-                                  </View>
-                                  <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
-                                    <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-                              <Text style={styles.tarihEtiket}>Süre: {item.baslangic} - {item.bitis}</Text>
-                              
-                              {item.ekleyenUye ? (
-                                <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#f1f5f9', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
-                                  <Text style={{ fontSize: 11, color: '#334155', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                            <View style={{ flexDirection: 'column', gap: 5 }}>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
-                                <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Düzenle</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]} onPress={() => kurumAktifPasifDegistir(item)}>
-                                <Text style={{ color: '#166534', fontSize: 11, fontWeight: 'bold' }}>🟢 Aktif Yap</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
-                                <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        ))
-                      ) : (
-                        <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Manuel olarak pasife alınmış kurum bulunmuyor.</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-
-                <View style={[styles.adminBlok, { marginTop: 15 }]}>
-                  <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={yeniSozlesmeFormunuAc}>
-                    <Text style={styles.blokBaslikDokunmatik}>{duzenlenenId ? '✏️ Sözleşme Güncelle' : '➕ Yeni Sözleşme Ekle'}</Text>
-                    <Text style={{ fontWeight: 'bold' }}>{formAcikMi ? '➖' : '➕'}</Text>
-                  </TouchableOpacity>
-                  {formAcikMi && (
-                    <View style={{ marginTop: 15 }}>
-                      <Text style={styles.inputEtiket}>A4 Belgesi / Fotoğrafı</Text>
-                      <Text style={{ fontSize: 11, color: '#ef4444', fontWeight: 'bold', marginBottom: 6 }}>⚠️ İlgili belgenin yüklenmesi ZORUNLUDUR! (Otomatik olarak 1 MB altına sıkıştırılır.)</Text>
-                      
-                      {dosyaUrl ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, backgroundColor: '#f8fafc', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' }}>
-                          <TouchableOpacity onPress={() => dosyaGoruntule(dosyaUrl)}>
-                            <Image source={{ uri: dosyaUrl }} resizeMode="cover" style={{ width: 60, height: 60, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
+                          <Text style={styles.tarihEtiket}>Avantaj: {item.indirim} | Süre: {item.baslangic} - {item.bitis}</Text>
+                          
+                          {item.ekleyenUye ? (
+                            <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#fef3c7', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#f59e0b', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
+                              <Text style={{ fontSize: 11, color: '#92400e', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                        <View style={{ flexDirection: 'column', gap: 5, alignItems: 'center' }}>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0', width: 90, alignItems: 'center' }]} onPress={() => onayBekleyenKurumuOnayla(item)}>
+                            <Text style={{ color: '#166534', fontSize: 11, fontWeight: 'bold' }}>✔️ Onayla</Text>
                           </TouchableOpacity>
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#00205B' }} numberOfLines={1}>{dosyaAdi || 'Belge Yüklendi'}</Text>
-                            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                              <TouchableOpacity onPress={sozlesmeBelgesiSec}>
-                                <Text style={{ fontSize: 11, color: '#0369a1', fontWeight: 'bold' }}>🔄 Belgeyi Değiştir</Text>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff', width: 90, alignItems: 'center' }]} onPress={() => onayBekleyenDuzenleHazirlik(item)}>
+                            <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Düzenle</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.yolTarifiButon} onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
+                            <Text style={styles.yolTarifiYazi}>📍 Yol Tarifi</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca', width: 90, alignItems: 'center' }]} onPress={() => onayBekleyenKurumSil(item.id)}>
+                            <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Onay bekleyen yeni kurum başvurusu bulunmuyor.</Text>
+                  )}
+                </View>
+              )}
+            </View>
+
+            <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#ef4444', borderWidth: 2 }]}>
+              <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setSozlesmesiYaklasanlarAcikMi(!sozlesmesiYaklasanlarAcikMi)}>
+                <Text style={[styles.blokBaslikDokunmatik, { color: '#b91c1c', marginBottom: 0 }]}>🚨 Sözleşmesi Yaklaşanlar / Yenileme Bekleyenler ({sozlesmesiYaklasanListesi.length})</Text>
+                <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#b91c1c' }}>{sozlesmesiYaklasanlarAcikMi ? '➖' : '➕'}</Text>
+              </TouchableOpacity>
+
+              {sozlesmesiYaklasanlarAcikMi && (
+                <View style={{ marginTop: 15 }}>
+                  <Text style={{ fontSize: 11, color: '#b91c1c', marginBottom: 10, fontWeight: '600' }}>⚠️ Aşağıdaki kurumların sözleşme bitiş tarihine 1 aydan az süre kalmıştır.</Text>
+                  {sozlesmesiYaklasanListesi.length > 0 ? (
+                    sozlesmesiYaklasanListesi.map(item => (
+                      <View key={item.id} style={[styles.kart, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]}>
+                        <View style={styles.kartSol}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                            {item.dosyaUrl ? (
+                              <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
+                                <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
                               </TouchableOpacity>
-                              <TouchableOpacity onPress={() => { setDosyaUrl(null); setDosyaAdi(''); }}>
-                                <Text style={{ fontSize: 11, color: '#b91c1c', fontWeight: 'bold' }}>🗑️ Belgeyi Sil</Text>
+                            ) : null}
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.kartIsim}>{item.ad}</Text>
+                              <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
+                                <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
                               </TouchableOpacity>
                             </View>
                           </View>
+                          <Text style={[styles.tarihEtiket, { color: '#b91c1c', fontWeight: 'bold' }]}>Bitiş Tarihi: {item.bitis}</Text>
+                          
+                          {item.ekleyenUye ? (
+                            <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#fef2f2', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#fecaca', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
+                              <Text style={{ fontSize: 11, color: '#991b1b', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </View>
-                      ) : (
-                        <TouchableOpacity style={styles.dosyaYukleKutusu} onPress={sozlesmeBelgesiSec}>
-                          <Text style={styles.dosyaYukleYazisi}>📂 Belge Seç veya Kamera ile Çek (Zorunlu)</Text>
-                        </TouchableOpacity>
-                      )}
-
-                      <Text style={styles.inputEtiket}>Kurum Adı</Text>
-                      <TextInput style={styles.inputField} value={formKurumAdi} onChangeText={setFormKurumAdi} placeholder="Kurum Adı" />
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Text style={styles.inputEtiket}>Kategori Seçin veya Yeni Kategori Yazın</Text>
-                        <TouchableOpacity onPress={() => setKategoriYonetimModalAcikMi(true)}>
-                          <Text style={{ fontSize: 11, color: '#0369a1', fontWeight: 'bold' }}>⚙️ Kategorileri Yönet</Text>
-                        </TouchableOpacity>
+                        <View style={{ flexDirection: 'column', gap: 5 }}>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
+                            <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Güncelle</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: item.aktifMi === false ? '#dcfce7' : '#fef08a', borderColor: item.aktifMi === false ? '#bbf7d0' : '#fde047' }]} onPress={() => kurumAktifPasifDegistir(item)}>
+                            <Text style={{ color: item.aktifMi === false ? '#166534' : '#854d0e', fontSize: 11, fontWeight: 'bold' }}>{item.aktifMi === false ? '🟢 Aktif Yap' : '🟡 Pasif Yap'}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
+                            <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                      <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormKatSecimAcikMi(!formKatSecimAcikMi); setFormIlSecimAcikMi(false); setFormIlceSecimAcikMi(false); }}>
-                        <Text style={styles.dropdownKutusuYazisi}>{formSeciliKategori || 'Kategori Seçiniz...'}</Text>
-                      </TouchableOpacity>
-
-                      {formKatSecimAcikMi && (
-                        <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 150, marginBottom: 10 }}>
-                          <ScrollView nestedScrollEnabled={true}>
-                            {kategoriler.map(kat => (
-                              <TouchableOpacity key={kat.id} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliKategori(kat.name); setYeniKategoriGeciciInput(''); setFormKatSecimAcikMi(false); }}>
-                                <Text style={{ fontSize: 12, fontWeight: formSeciliKategori === kat.name ? 'bold' : 'normal', color: '#00205B' }}>📂 {kat.name}</Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      )}
-
-                      <TextInput 
-                        style={[styles.inputField, { marginTop: 4 }]} 
-                        placeholder="Listede yoksa yeni kategori adı yazabilirsiniz..." 
-                        value={yeniKategoriGeciciInput} 
-                        onChangeText={setYeniKategoriGeciciInput} 
-                      />
-
-                      <Text style={styles.inputEtiket}>Avantaj Detayı</Text>
-                      <TextInput style={styles.inputField} value={formAvantajDetayi} onChangeText={setFormAvantajDetayi} placeholder="Örn: %20 İndirim" />
-
-                      <View style={styles.satir}>
-                        <View style={{ flex: 1, marginRight: 5 }}><Text style={styles.inputEtiket}>Başlangıç</Text><TextInput style={styles.inputField} value={formBaslangic} onChangeText={setFormBaslangic} placeholder="Örn: 01.01.2026" /></View>
-                        <View style={{ flex: 1 }}><Text style={styles.inputEtiket}>Bitiş</Text><TextInput style={styles.inputField} value={formBitis} onChangeText={setFormBitis} placeholder="Örn: 31.12.2026" /></View>
-                      </View>
-
-                      <Text style={styles.inputEtiket}>İl Seçin</Text>
-                      <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormIlSecimAcikMi(!formIlSecimAcikMi); setFormIlceSecimAcikMi(false); setFormKatSecimAcikMi(false); }}>
-                        <Text style={styles.dropdownKutusuYazisi}>📍 {formSeciliIl}</Text>
-                      </TouchableOpacity>
-
-                      {formIlSecimAcikMi && (
-                        <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 150, marginBottom: 10 }}>
-                          <ScrollView nestedScrollEnabled={true}>
-                            {formIllerListesi.map((il, idx) => (
-                              <TouchableOpacity key={idx} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliIl(il); setFormSeciliIlce(TURKIYE_ILLERI_VE_ILCELERI[il][0] || 'Merkez'); setFormIlSecimAcikMi(false); }}>
-                                <Text style={{ fontSize: 12, fontWeight: formSeciliIl === il ? 'bold' : 'normal', color: '#00205B' }}>📍 {il}</Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      )}
-
-                      <Text style={styles.inputEtiket}>İlçe Seçin</Text>
-                      <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormIlceSecimAcikMi(!formIlceSecimAcikMi); setFormIlSecimAcikMi(false); setFormKatSecimAcikMi(false); }}>
-                        <Text style={styles.dropdownKutusuYazisi}>🏘️ {formSeciliIlce}</Text>
-                      </TouchableOpacity>
-
-                      {formIlceSecimAcikMi && (
-                        <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 150, marginBottom: 10 }}>
-                          <ScrollView nestedScrollEnabled={true}>
-                            {formIlcelerListesi.map((ilce, idx) => (
-                              <TouchableOpacity key={idx} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliIlce(ilce); setFormIlceSecimAcikMi(false); }}>
-                                <Text style={{ fontSize: 12, fontWeight: formSeciliIlce === ilce ? 'bold' : 'normal', color: '#00205B' }}>🏘️ {ilce}</Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      )}
-
-                      {kurumEkleHatasi ? (
-                        <Text style={{ color: '#dc3545', fontSize: 12, marginBottom: 8, fontWeight: 'bold', textAlign: 'center' }}>
-                          {kurumEkleHatasi}
-                        </Text>
-                      ) : null}
-
-                      <View style={styles.satir}>
-                        <TouchableOpacity style={[styles.kaydetButon, { flex: 2, backgroundColor: '#00205B', marginRight: 5 }]} onPress={sozlesmeyiKaydet}>
-                          <Text style={styles.kaydetButonYazi}>💾 Kaydet</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={[styles.kaydetButon, { flex: 1, backgroundColor: '#64748b', marginLeft: 5 }]} onPress={() => { setFormAcikMi(false); formuTemizle(); }}>
-                          <Text style={styles.kaydetButonYazi}>Kapat</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
+                    ))
+                  ) : (
+                    <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Sözleşme süresi yaklaşan kurum bulunmuyor.</Text>
                   )}
                 </View>
+              )}
+            </View>
 
-                <View style={[styles.adminBlok, { marginTop: 15 }]}>
-                  <Text style={styles.blokBaslik}>📋 Anlaşmalı İşletmeleri Yönet (Aktif Listesi)</Text>
-                  
-                  <View style={styles.filtrelemeKutusu}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <Text style={styles.filtreBaslik}>🔍 Listeleme Filtreleri</Text>
-                      <TouchableOpacity onPress={filtreleriSifirlaAdmin} style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' }}>
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#b91c1c' }}>🔄 Filtreleri Sıfırla</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <View style={styles.satir}>
-                      <TouchableOpacity style={[styles.dropdownKutusu, { flex: 1, marginRight: 5 }]} onPress={() => setAdminIlDrop(true)}>
-                        <Text style={styles.dropdownKutusuYazisi}>İl: {adminSeciliIl}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={[styles.dropdownKutusu, { flex: 1, marginLeft: 5 }]} onPress={() => setAdminIlceDrop(true)}>
-                        <Text style={styles.dropdownKutusuYazisi}>İlçe: {adminSeciliIlce}</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <TouchableOpacity style={[styles.dropdownKutusu, { marginTop: 5 }]} onPress={() => setAdminKatDrop(true)}>
-                      <Text style={styles.dropdownKutusuYazisi}>Kategori: {adminSeciliKat}</Text>
-                    </TouchableOpacity>
-                  </View>
+            <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#64748b', borderWidth: 2 }]}>
+              <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setSozlesmesiBitenlerAcikMi(!sozlesmesiBitenlerAcikMi)}>
+                <Text style={[styles.blokBaslikDokunmatik, { color: '#475569', marginBottom: 0 }]}>🔴 Sözleşmesi Bitenler ({sozlesmesiBitenListesi.length})</Text>
+                <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#475569' }}>{sozlesmesiBitenlerAcikMi ? '➖' : '➕'}</Text>
+              </TouchableOpacity>
 
-                  <View style={styles.manuelLimitSatiri}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', flex: 2, color: '#333' }}>Sayfa Başına Gösterim:</Text>
-                    <TextInput style={styles.manuelLimitInputKutusu} value={adminLimitInput} onChangeText={setAdminLimitInput} keyboardType="numeric" />
-                  </View>
-
-                  {sayfalanmisAdminIsletmeler.length > 0 ? (
-                    sayfalanmisAdminIsletmeler.map(item => (
-                      <View key={item.id} style={[styles.kart, { backgroundColor: '#f8fafc' }]}>
+              {sozlesmesiBitenlerAcikMi && (
+                <View style={{ marginTop: 15 }}>
+                  <Text style={{ fontSize: 11, color: '#64748b', marginBottom: 10, fontWeight: '600' }}>ℹ️ Aşağıdaki kurumların sözleşme süresi dolmuş olup süre uzatılması beklenmektedir.</Text>
+                  {sozlesmesiBitenListesi.length > 0 ? (
+                    sozlesmesiBitenListesi.map(item => (
+                      <View key={item.id} style={[styles.kart, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}>
                         <View style={styles.kartSol}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
                             {item.dosyaUrl ? (
@@ -2388,8 +2437,8 @@ export default function App() {
                             <View style={{ flex: 1 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                 <Text style={styles.kartIsim}>{item.ad}</Text>
-                                <View style={{ backgroundColor: '#f0fdf4', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#bbf7d0' }}>
-                                  <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#166534' }}>AKTİF</Text>
+                                <View style={{ backgroundColor: '#fef2f2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#fecaca' }}>
+                                  <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#b91c1c' }}>PASİF</Text>
                                 </View>
                               </View>
                               <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
@@ -2397,7 +2446,63 @@ export default function App() {
                               </TouchableOpacity>
                             </View>
                           </View>
-                          <Text style={styles.tarihEtiket}>Avantaj: {item.indirim} | Süre: {item.baslangic} - {item.bitis}</Text>
+                          <Text style={[styles.tarihEtiket, { color: '#b91c1c', fontWeight: 'bold' }]}>Bitiş Tarihi (Doldu): {item.bitis}</Text>
+                          
+                          {item.ekleyenUye ? (
+                            <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#f1f5f9', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
+                              <Text style={{ fontSize: 11, color: '#334155', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                        <View style={{ flexDirection: 'column', gap: 5 }}>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
+                            <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Süreyi Uzat</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
+                            <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Sözleşmesi biten kurum bulunmuyor.</Text>
+                  )}
+                </View>
+              )}
+            </View>
+
+            <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#475569', borderWidth: 2 }]}>
+              <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setPasifOlanlarAcikMi(!pasifOlanlarAcikMi)}>
+                <Text style={[styles.blokBaslikDokunmatik, { color: '#334155', marginBottom: 0 }]}>🟡 Pasif Olanlar ({pasifOlanlarListesi.length})</Text>
+                <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#334155' }}>{pasifOlanlarAcikMi ? '➖' : '➕'}</Text>
+              </TouchableOpacity>
+
+              {pasifOlanlarAcikMi && (
+                <View style={{ marginTop: 15 }}>
+                  <Text style={{ fontSize: 11, color: '#475569', marginBottom: 10, fontWeight: '600' }}>ℹ️ Sözleşme süresi devam ettiği halde manuel olarak pasife alınan kurumlar aşağıda listelenmektedir.</Text>
+                  {pasifOlanlarListesi.length > 0 ? (
+                    pasifOlanlarListesi.map(item => (
+                      <View key={item.id} style={[styles.kart, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}>
+                        <View style={styles.kartSol}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                            {item.dosyaUrl ? (
+                              <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
+                                <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
+                              </TouchableOpacity>
+                            ) : null}
+                            <View style={{ flex: 1 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={styles.kartIsim}>{item.ad}</Text>
+                                <View style={{ backgroundColor: '#fef08a', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#fde047' }}>
+                                  <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#854d0e' }}>PASİF</Text>
+                                </View>
+                              </View>
+                              <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
+                                <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                          <Text style={styles.tarihEtiket}>Süre: {item.baslangic} - {item.bitis}</Text>
                           
                           {item.ekleyenUye ? (
                             <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#f1f5f9', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
@@ -2409,8 +2514,8 @@ export default function App() {
                           <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
                             <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Düzenle</Text>
                           </TouchableOpacity>
-                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef08a', borderColor: '#fde047' }]} onPress={() => kurumAktifPasifDegistir(item)}>
-                            <Text style={{ color: '#854d0e', fontSize: 11, fontWeight: 'bold' }}>🟡 Pasif Yap</Text>
+                          <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#dcfce7', borderColor: '#bbf7d0' }]} onPress={() => kurumAktifPasifDegistir(item)}>
+                            <Text style={{ color: '#166534', fontSize: 11, fontWeight: 'bold' }}>🟢 Aktif Yap</Text>
                           </TouchableOpacity>
                           <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
                             <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
@@ -2419,20 +2524,231 @@ export default function App() {
                       </View>
                     ))
                   ) : (
-                    <Text style={{ textAlign: 'center', color: '#666', marginVertical: 15 }}>Bu filtrelere uygun aktif işletme bulunamadı.</Text>
-                  )}
-
-                  {adminLimit < filtrelenmisAdminIsletmeler.length && adminToplamSayfa > 1 && (
-                    <View style={styles.sayfalamaNavigasyonSatiri}>
-                      <TouchableOpacity style={styles.sayfaGezmeButon} disabled={adminMevcutSayfa === 1} onPress={() => setAdminMevcutSayfa(adminMevcutSayfa - 1)}><Text>◀️ Geri</Text></TouchableOpacity>
-                      <Text style={styles.sayfaNumaraYazisi}>{adminMevcutSayfa} / {adminToplamSayfa}</Text>
-                      <TouchableOpacity style={styles.sayfaGezmeButon} disabled={adminMevcutSayfa === adminToplamSayfa} onPress={() => setAdminMevcutSayfa(adminMevcutSayfa + 1)}><Text>İleri ▶️</Text></TouchableOpacity>
-                    </View>
+                    <Text style={{ textAlign: 'center', color: '#666', marginVertical: 10 }}>Manuel olarak pasife alınmış kurum bulunmuyor.</Text>
                   )}
                 </View>
+              )}
+            </View>
 
+            <View style={[styles.adminBlok, { marginTop: 15 }]}>
+              <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={yeniSozlesmeFormunuAc}>
+                <Text style={styles.blokBaslikDokunmatik}>{duzenlenenId ? '✏️ Sözleşme Güncelle' : '➕ Yeni Sözleşme Ekle'}</Text>
+                <Text style={{ fontWeight: 'bold' }}>{formAcikMi ? '➖' : '➕'}</Text>
+              </TouchableOpacity>
+              {formAcikMi && (
+                <View style={{ marginTop: 15 }}>
+                  <Text style={styles.inputEtiket}>A4 Belgesi / Fotoğrafı</Text>
+                  <Text style={{ fontSize: 11, color: '#ef4444', fontWeight: 'bold', marginBottom: 6 }}>⚠️ İlgili belgenin yüklenmesi ZORUNLUDUR! (Otomatik olarak 1 MB altına sıkıştırılır.)</Text>
+                  
+                  {dosyaUrl ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, backgroundColor: '#f8fafc', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' }}>
+                      <TouchableOpacity onPress={() => dosyaGoruntule(dosyaUrl)}>
+                        <Image source={{ uri: dosyaUrl }} resizeMode="cover" style={{ width: 60, height: 60, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
+                      </TouchableOpacity>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#00205B' }} numberOfLines={1}>{dosyaAdi || 'Belge Yüklendi'}</Text>
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                          <TouchableOpacity onPress={sozlesmeBelgesiSec}>
+                            <Text style={{ fontSize: 11, color: '#0369a1', fontWeight: 'bold' }}>🔄 Belgeyi Değiştir</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => { setDosyaUrl(null); setDosyaAdi(''); }}>
+                            <Text style={{ fontSize: 11, color: '#b91c1c', fontWeight: 'bold' }}>🗑️ Belgeyi Sil</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  ) : (
+                    <TouchableOpacity style={styles.dosyaYukleKutusu} onPress={sozlesmeBelgesiSec}>
+                      <Text style={styles.dosyaYukleYazisi}>📂 Belge Seç veya Kamera ile Çek (Zorunlu)</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <Text style={styles.inputEtiket}>Kurum Adı</Text>
+                  <TextInput style={styles.inputField} value={formKurumAdi} onChangeText={setFormKurumAdi} placeholder="Kurum Adı" />
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={styles.inputEtiket}>Kategori Seçin veya Yeni Kategori Yazın</Text>
+                    <TouchableOpacity onPress={() => setKategoriYonetimModalAcikMi(true)}>
+                      <Text style={{ fontSize: 11, color: '#0369a1', fontWeight: 'bold' }}>⚙️ Kategorileri Yönet</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormKatSecimAcikMi(!formKatSecimAcikMi); setFormIlSecimAcikMi(false); setFormIlceSecimAcikMi(false); }}>
+                    <Text style={styles.dropdownKutusuYazisi}>{formSeciliKategori || 'Kategori Seçiniz...'}</Text>
+                  </TouchableOpacity>
+
+                  {formKatSecimAcikMi && (
+                    <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 150, marginBottom: 10 }}>
+                      <ScrollView nestedScrollEnabled={true}>
+                        {kategoriler.map(kat => (
+                          <TouchableOpacity key={kat.id} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliKategori(kat.name); setYeniKategoriGeciciInput(''); setFormKatSecimAcikMi(false); }}>
+                            <Text style={{ fontSize: 12, fontWeight: formSeciliKategori === kat.name ? 'bold' : 'normal', color: '#00205B' }}>📂 {kat.name}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
+
+                  <TextInput 
+                    style={[styles.inputField, { marginTop: 4 }]} 
+                    placeholder="Listede yoksa yeni kategori adı yazabilirsiniz..." 
+                    value={yeniKategoriGeciciInput} 
+                    onChangeText={setYeniKategoriGeciciInput} 
+                  />
+
+                  <Text style={styles.inputEtiket}>Avantaj Detayı</Text>
+                  <TextInput style={styles.inputField} value={formAvantajDetayi} onChangeText={setFormAvantajDetayi} placeholder="Örn: %20 İndirim" />
+
+                  <View style={styles.satir}>
+                    <View style={{ flex: 1, marginRight: 5 }}><Text style={styles.inputEtiket}>Başlangıç</Text><TextInput style={styles.inputField} value={formBaslangic} onChangeText={setFormBaslangic} placeholder="Örn: 01.01.2026" /></View>
+                    <View style={{ flex: 1 }}><Text style={styles.inputEtiket}>Bitiş</Text><TextInput style={styles.inputField} value={formBitis} onChangeText={setFormBitis} placeholder="Örn: 31.12.2026" /></View>
+                  </View>
+
+                  <Text style={styles.inputEtiket}>İl Seçin</Text>
+                  <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormIlSecimAcikMi(!formIlSecimAcikMi); setFormIlAramaMetni(''); setFormIlceSecimAcikMi(false); setFormKatSecimAcikMi(false); }}>
+                    <Text style={styles.dropdownKutusuYazisi}>📍 {formSeciliIl}</Text>
+                  </TouchableOpacity>
+
+                  {formIlSecimAcikMi && (
+                    <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 200, marginBottom: 10, padding: 6 }}>
+                      <TextInput
+                        style={[styles.inputField, { marginBottom: 6, backgroundColor: '#fff' }]}
+                        placeholder="🔍 İl adı yazarak ara..."
+                        placeholderTextColor="#777"
+                        value={formIlAramaMetni}
+                        onChangeText={setFormIlAramaMetni}
+                      />
+                      <ScrollView nestedScrollEnabled={true}>
+                        {filtrelenmisFormIller.length > 0 ? (
+                          filtrelenmisFormIller.map((il, idx) => (
+                            <TouchableOpacity key={idx} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliIl(il); setFormSeciliIlce(TURKIYE_ILLERI_VE_ILCELERI[il][0] || 'Merkez'); setFormIlSecimAcikMi(false); setFormIlAramaMetni(''); }}>
+                              <Text style={{ fontSize: 12, fontWeight: formSeciliIl === il ? 'bold' : 'normal', color: '#00205B' }}>📍 {il}</Text>
+                            </TouchableOpacity>
+                          ))
+                        ) : (
+                          <Text style={{ textAlign: 'center', color: '#64748b', paddingVertical: 10, fontSize: 12 }}>İl bulunamadı.</Text>
+                        )}
+                      </ScrollView>
+                    </View>
+                  )}
+
+                  <Text style={styles.inputEtiket}>İlçe Seçin</Text>
+                  <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormIlceSecimAcikMi(!formIlceSecimAcikMi); setFormIlSecimAcikMi(false); setFormKatSecimAcikMi(false); }}>
+                    <Text style={styles.dropdownKutusuYazisi}>🏘️ {formSeciliIlce}</Text>
+                  </TouchableOpacity>
+
+                  {formIlceSecimAcikMi && (
+                    <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 150, marginBottom: 10 }}>
+                      <ScrollView nestedScrollEnabled={true}>
+                        {formIlcelerListesi.map((ilce, idx) => (
+                          <TouchableOpacity key={idx} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliIlce(ilce); setFormIlceSecimAcikMi(false); }}>
+                            <Text style={{ fontSize: 12, fontWeight: formSeciliIlce === ilce ? 'bold' : 'normal', color: '#00205B' }}>🏘️ {ilce}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
+
+                  {kurumEkleHatasi ? (
+                    <Text style={{ color: '#dc3545', fontSize: 12, marginBottom: 8, fontWeight: 'bold', textAlign: 'center' }}>
+                      {kurumEkleHatasi}
+                    </Text>
+                  ) : null}
+
+                  <View style={styles.satir}>
+                    <TouchableOpacity style={[styles.kaydetButon, { flex: 2, backgroundColor: '#00205B', marginRight: 5 }]} onPress={sozlesmeyiKaydet}>
+                      <Text style={styles.kaydetButonYazi}>💾 Kaydet</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.kaydetButon, { flex: 1, backgroundColor: '#64748b', marginLeft: 5 }]} onPress={() => { setFormAcikMi(false); formuTemizle(); }}>
+                      <Text style={styles.kaydetButonYazi}>Kapat</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <View style={[styles.adminBlok, { marginTop: 15 }]}>
+              <Text style={styles.blokBaslik}>📋 Anlaşmalı İşletmeleri Yönet (Aktif Listesi)</Text>
+              
+              <View style={styles.filtrelemeKutusu}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <Text style={styles.filtreBaslik}>🔍 Listeleme Filtreleri</Text>
+                  <TouchableOpacity onPress={filtreleriSifirlaAdmin} style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#b91c1c' }}>🔄 Filtreleri Sıfırla</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.satir}>
+                  <TouchableOpacity style={[styles.dropdownKutusu, { flex: 1, marginRight: 5 }]} onPress={() => setAdminIlDrop(true)}>
+                    <Text style={styles.dropdownKutusuYazisi}>İl: {adminSeciliIl}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.dropdownKutusu, { flex: 1, marginLeft: 5 }]} onPress={() => setAdminIlceDrop(true)}>
+                    <Text style={styles.dropdownKutusuYazisi}>İlçe: {adminSeciliIlce}</Text>
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity style={[styles.dropdownKutusu, { marginTop: 5 }]} onPress={() => setAdminKatDrop(true)}>
+                  <Text style={styles.dropdownKutusuYazisi}>Kategori: {adminSeciliKat}</Text>
+                </TouchableOpacity>
               </View>
-            )}
+
+              <View style={styles.manuelLimitSatiri}>
+                <Text style={{ fontSize: 12, fontWeight: '600', flex: 2, color: '#333' }}>Sayfa Başına Gösterim:</Text>
+                <TextInput style={styles.manuelLimitInputKutusu} value={adminLimitInput} onChangeText={setAdminLimitInput} keyboardType="numeric" />
+              </View>
+
+              {sayfalanmisAdminIsletmeler.length > 0 ? (
+                sayfalanmisAdminIsletmeler.map(item => (
+                  <View key={item.id} style={[styles.kart, { backgroundColor: '#f8fafc' }]}>
+                    <View style={styles.kartSol}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                        {item.dosyaUrl ? (
+                          <TouchableOpacity onPress={() => dosyaGoruntule(item.dosyaUrl)}>
+                            <Image source={{ uri: item.dosyaUrl }} resizeMode="cover" style={{ width: 45, height: 45, borderRadius: 6, marginRight: 10, borderWidth: 1, borderColor: '#cbd5e1' }} />
+                          </TouchableOpacity>
+                        ) : null}
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={styles.kartIsim}>{item.ad}</Text>
+                            <View style={{ backgroundColor: '#f0fdf4', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#bbf7d0' }}>
+                              <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#166534' }}>AKTİF</Text>
+                            </View>
+                          </View>
+                          <TouchableOpacity onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}>
+                            <Text style={styles.kartKategori}>📍 {item.ilce || 'Merkez'} / {item.il || 'Ordu'} - {item.kategori}</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                      <Text style={styles.tarihEtiket}>Avantaj: {item.indirim} | Süre: {item.baslangic} - {item.bitis}</Text>
+                      
+                      {item.ekleyenUye ? (
+                        <TouchableOpacity style={{ marginTop: 4, backgroundColor: '#f1f5f9', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', alignSelf: 'flex-start' }} onPress={() => { setSecilenBasvuruDetay(item); setDetayModalAcikMi(true); }}>
+                          <Text style={{ fontSize: 11, color: '#334155', fontWeight: 'bold' }}>👤 Ekleyen Üye: {item.ekleyenAdSoyad ? `${item.ekleyenAdSoyad} (${item.ekleyenUye})` : item.ekleyenUye} (Detay için tıkla)</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                    <View style={{ flexDirection: 'column', gap: 5 }}>
+                      <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#eff6ff' }]} onPress={() => sozlesmeDuzenleHazirlik(item)}>
+                        <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Düzenle</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef08a', borderColor: '#fde047' }]} onPress={() => kurumAktifPasifDegistir(item)}>
+                        <Text style={{ color: '#854d0e', fontSize: 11, fontWeight: 'bold' }}>🟡 Pasif Yap</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.evrakButon, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={() => sozlesmeSil(item.id)}>
+                        <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <Text style={{ textAlign: 'center', color: '#666', marginVertical: 15 }}>Bu filtrelere uygun aktif işletme bulunamadı.</Text>
+              )}
+
+              {adminLimit < filtrelenmisAdminIsletmeler.length && adminToplamSayfa > 1 && (
+                <View style={styles.sayfalamaNavigasyonSatiri}>
+                  <TouchableOpacity style={styles.sayfaGezmeButon} disabled={adminMevcutSayfa === 1} onPress={() => setAdminMevcutSayfa(adminMevcutSayfa - 1)}><Text>◀️ Geri</Text></TouchableOpacity>
+                  <Text style={styles.sayfaNumaraYazisi}>{adminMevcutSayfa} / {adminToplamSayfa}</Text>
+                  <TouchableOpacity style={styles.sayfaGezmeButon} disabled={adminMevcutSayfa === adminToplamSayfa} onPress={() => setAdminMevcutSayfa(adminMevcutSayfa + 1)}><Text>İleri ▶️</Text></TouchableOpacity>
+                </View>
+              )}
+            </View>
           </View>
         )}
 
@@ -2484,6 +2800,9 @@ export default function App() {
                 <ScrollView style={{ maxHeight: 420 }} nestedScrollEnabled={true}>
                   <View style={{ backgroundColor: '#f1f5f9', padding: 12, borderRadius: 8, marginBottom: 15 }}>
                     <Text style={{ fontSize: 13, color: '#333', marginBottom: 6 }}>📧 <Text style={{ fontWeight: 'bold' }}>E-posta:</Text> {girisYapmisKullanici.email} <Text style={{ fontSize: 10, color: '#64748b' }}>(Değiştirilemez)</Text></Text>
+                    {adminGirisYaptiMi && (
+                      <Text style={{ fontSize: 11, color: '#166534', fontWeight: 'bold' }}>🛡️ Yönetici Yetkisi Aktif</Text>
+                    )}
                   </View>
 
                   <Text style={styles.inputEtiket}>Ad Soyad</Text>
@@ -2502,6 +2821,8 @@ export default function App() {
                   <TouchableOpacity style={[styles.kaydetButon, { backgroundColor: '#64748b', marginTop: 0, marginBottom: 15 }]} onPress={async () => { 
                     await AsyncStorage.removeItem('@giris_yapan_uye');
                     setGirisYapmisKullanici(null); 
+                    setAdminGirisYaptiMi(false);
+                    setMevcutEkran('uye');
                     setProfilModalAcikMi(false); 
                     Alert.alert("Bilgi", "Oturum kapatıldı."); 
                   }}>
@@ -2633,18 +2954,29 @@ export default function App() {
                 </View>
 
                 <Text style={styles.inputEtiket}>İl Seçin</Text>
-                <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormIlSecimAcikMi(!formIlSecimAcikMi); setFormIlceSecimAcikMi(false); setFormKatSecimAcikMi(false); }}>
+                <TouchableOpacity style={styles.dropdownKutusu} onPress={() => { setFormIlSecimAcikMi(!formIlSecimAcikMi); setFormIlAramaMetni(''); setFormIlceSecimAcikMi(false); setFormKatSecimAcikMi(false); }}>
                   <Text style={styles.dropdownKutusuYazisi}>📍 {formSeciliIl}</Text>
                 </TouchableOpacity>
 
                 {formIlSecimAcikMi && (
-                  <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 150, marginBottom: 10 }}>
+                  <View style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, maxHeight: 200, marginBottom: 10, padding: 6 }}>
+                    <TextInput
+                      style={[styles.inputField, { marginBottom: 6, backgroundColor: '#fff' }]}
+                      placeholder="🔍 İl adı yazarak ara..."
+                      placeholderTextColor="#777"
+                      value={formIlAramaMetni}
+                      onChangeText={setFormIlAramaMetni}
+                    />
                     <ScrollView nestedScrollEnabled={true}>
-                      {formIllerListesi.map((il, idx) => (
-                        <TouchableOpacity key={idx} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliIl(il); setFormSeciliIlce(TURKIYE_ILLERI_VE_ILCELERI[il][0] || 'Merkez'); setFormIlSecimAcikMi(false); }}>
-                          <Text style={{ fontSize: 12, fontWeight: formSeciliIl === il ? 'bold' : 'normal', color: '#00205B' }}>📍 {il}</Text>
-                        </TouchableOpacity>
-                      ))}
+                      {filtrelenmisFormIller.length > 0 ? (
+                        filtrelenmisFormIller.map((il, idx) => (
+                          <TouchableOpacity key={idx} style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }} onPress={() => { setFormSeciliIl(il); setFormSeciliIlce(TURKIYE_ILLERI_VE_ILCELERI[il][0] || 'Merkez'); setFormIlSecimAcikMi(false); setFormIlAramaMetni(''); }}>
+                            <Text style={{ fontSize: 12, fontWeight: formSeciliIl === il ? 'bold' : 'normal', color: '#00205B' }}>📍 {il}</Text>
+                          </TouchableOpacity>
+                        ))
+                      ) : (
+                        <Text style={{ textAlign: 'center', color: '#64748b', paddingVertical: 10, fontSize: 12 }}>İl bulunamadı.</Text>
+                      )}
                     </ScrollView>
                   </View>
                 )}
@@ -2778,6 +3110,9 @@ export default function App() {
                 </TouchableOpacity>
               </View>
               <ScrollView style={styles.modalDikeyKaydirmaAlani} nestedScrollEnabled={true}>
+                <TouchableOpacity style={styles.dropdownMenuSatir} onPress={() => { setHamburgerMenuAcikMi(false); setUyeAramaListeMetni(''); setUyeListeSiralama('tarih_yeni'); setUyeListeMevcutSayfa(1); setUyeListeModalAcikMi(true); }}>
+                  <Text style={{ color: '#00205B', fontWeight: 'bold' }}>👥 Üye Listesi ({uyelerListesi.length})</Text>
+                </TouchableOpacity>
                 <TouchableOpacity style={styles.dropdownMenuSatir} onPress={() => { setHamburgerMenuAcikMi(false); setReklamYonetimModalAcikMi(true); }}>
                   <Text style={{ color: '#00205B', fontWeight: 'bold' }}>📢 Reklam & Sponsorluk Yönetimi</Text>
                 </TouchableOpacity>
@@ -2788,9 +3123,226 @@ export default function App() {
                   <Text style={{ color: '#00205B', fontWeight: 'bold' }}>🔑 Giriş Şifresini Değiştir</Text>
                 </TouchableOpacity>
               </ScrollView>
-              <TouchableOpacity style={[styles.kaydetButon, { backgroundColor: '#ef4444', marginTop: 15 }]} onPress={() => { setHamburgerMenuAcikMi(false); setAdminGirisYaptiMi(false); }}>
+              <TouchableOpacity style={[styles.kaydetButon, { backgroundColor: '#ef4444', marginTop: 15 }]} onPress={async () => { 
+                await AsyncStorage.removeItem('@giris_yapan_uye');
+                setHamburgerMenuAcikMi(false); 
+                setGirisYapmisKullanici(null);
+                setAdminGirisYaptiMi(false); 
+                setMevcutEkran('uye');
+              }}>
                 <Text style={styles.kaydetButonYazi}>Güvenli Çıkış</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Yönetici Paneli: Üye Listesi Penceresi (Sıralama & Sayfalamalı) */}
+        <Modal visible={uyeListeModalAcikMi} transparent={true} animationType="fade" onRequestClose={() => setUyeListeModalAcikMi(false)}>
+          <View style={styles.modalArkaPlan}>
+            <View style={[styles.dropdownMenuKonteyner, { width: '92%', maxWidth: 460, maxHeight: '88%' }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={[styles.modalBaslikYazOriginal, { marginBottom: 0 }]}>👥 Kayıtlı Üyeler ({filtrelenmisUyelerListesi.length})</Text>
+                <TouchableOpacity onPress={() => setUyeListeModalAcikMi(false)}>
+                  <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#b91c1c' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <TextInput
+                style={[styles.inputField, { marginBottom: 8 }]}
+                placeholder="🔍 Ad soyad, e-posta veya telefon ara..."
+                placeholderTextColor="#777"
+                value={uyeAramaListeMetni}
+                onChangeText={setUyeAramaListeMetni}
+              />
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {siralamaSecenekleri.map((sec) => {
+                  const aktifMi = uyeListeSiralama === sec.key;
+                  return (
+                    <TouchableOpacity
+                      key={sec.key}
+                      style={{
+                        paddingVertical: 6,
+                        paddingHorizontal: 9,
+                        borderRadius: 7,
+                        borderWidth: 1,
+                        borderColor: aktifMi ? '#00205B' : '#cbd5e1',
+                        backgroundColor: aktifMi ? '#00205B' : '#f8fafc',
+                      }}
+                      onPress={() => setUyeListeSiralama(sec.key)}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: aktifMi ? '#ffffff' : '#334155' }}>
+                        {sec.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={[styles.manuelLimitSatiri, { padding: 8, marginBottom: 10, backgroundColor: '#f8fafc' }]}>
+                <Text style={{ fontSize: 11, fontWeight: '600', flex: 2, color: '#334155' }}>Sayfa Başına Gösterim:</Text>
+                <TextInput
+                  style={[styles.manuelLimitInputKutusu, { width: 58, height: 34, fontSize: 13, backgroundColor: '#fff' }]}
+                  value={uyeListeLimitInput}
+                  onChangeText={setUyeListeLimitInput}
+                  keyboardType="numeric"
+                />
+              </View>
+
+              <ScrollView style={{ maxHeight: 350 }} nestedScrollEnabled={true}>
+                {sayfalanmisUyelerListesi.length > 0 ? (
+                  sayfalanmisUyelerListesi.map((uye, idx) => (
+                    <View
+                      key={uye.id}
+                      style={{
+                        backgroundColor: '#f8fafc',
+                        borderWidth: 1,
+                        borderColor: '#cbd5e1',
+                        borderRadius: 10,
+                        padding: 12,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 3 }}>
+                            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#00205B' }}>
+                              {uyeListeBaslangicIndex + idx + 1}. {uye.adSoyad || 'İsimsiz Üye'}
+                            </Text>
+                            {uye.adminMi === true && (
+                              <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#bbf7d0' }}>
+                                <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#166534' }}>🛡️ ADMİN</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={{ fontSize: 12, color: '#334155', marginBottom: 2 }}>📧 {uye.email || '-'}</Text>
+                          <Text style={{ fontSize: 11, color: '#64748b' }}>
+                            📞 {uye.telefon || 'Telefon yok'}{uye.kayitTarihi ? `  •  🗓️ ${uye.kayitTarihi}` : ''}
+                          </Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'column', gap: 6 }}>
+                          <TouchableOpacity
+                            style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 6, alignItems: 'center' }}
+                            onPress={() => uyeDuzenleAc(uye)}
+                          >
+                            <Text style={{ color: '#1d4ed8', fontSize: 11, fontWeight: 'bold' }}>✏️ Düzenle</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={{ backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 6, alignItems: 'center' }}
+                            onPress={() => uyeKaydiniSilAdmin(uye)}
+                          >
+                            <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: 'bold' }}>🗑️ Sil</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  ))
+                ) : (
+                  <Text style={{ textAlign: 'center', color: '#64748b', paddingVertical: 20, fontSize: 12 }}>
+                    Kayıtlı üye bulunamadı.
+                  </Text>
+                )}
+              </ScrollView>
+
+              {uyeListeToplamSayfa > 1 && (
+                <View style={[styles.sayfalamaNavigasyonSatiri, { marginTop: 8, paddingVertical: 6 }]}>
+                  <TouchableOpacity
+                    style={[styles.sayfaGezmeButon, gecerliUyeListeSayfa === 1 && { opacity: 0.4 }]}
+                    disabled={gecerliUyeListeSayfa === 1}
+                    onPress={() => setUyeListeMevcutSayfa(Math.max(1, gecerliUyeListeSayfa - 1))}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 'bold' }}>◀️ Geri</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.sayfaNumaraYazisi}>{gecerliUyeListeSayfa} / {uyeListeToplamSayfa}</Text>
+                  <TouchableOpacity
+                    style={[styles.sayfaGezmeButon, gecerliUyeListeSayfa === uyeListeToplamSayfa && { opacity: 0.4 }]}
+                    disabled={gecerliUyeListeSayfa === uyeListeToplamSayfa}
+                    onPress={() => setUyeListeMevcutSayfa(Math.min(uyeListeToplamSayfa, gecerliUyeListeSayfa + 1))}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 'bold' }}>İleri ▶️</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <TouchableOpacity style={[styles.kaydetButon, { backgroundColor: '#00205B', marginTop: 10 }]} onPress={() => setUyeListeModalAcikMi(false)}>
+                <Text style={styles.kaydetButonYazi}>Kapat</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Yönetici Paneli: Üye Düzenleme Penceresi */}
+        <Modal visible={uyeDuzenleModalAcikMi} transparent={true} animationType="fade" onRequestClose={() => { setUyeDuzenleModalAcikMi(false); setUyeListeModalAcikMi(true); }}>
+          <View style={styles.modalArkaPlan}>
+            <View style={[styles.dropdownMenuKonteyner, { width: '90%', maxWidth: 380 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={[styles.modalBaslikYazOriginal, { marginBottom: 0 }]}>✏️ Üyeyi Düzenle</Text>
+                <TouchableOpacity onPress={() => { setUyeDuzenleModalAcikMi(false); setUyeListeModalAcikMi(true); }}>
+                  <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#b91c1c' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ maxHeight: 380 }} nestedScrollEnabled={true}>
+                <Text style={styles.inputEtiket}>Ad Soyad</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Ad Soyad"
+                  value={duzenlenenUyeAdSoyad}
+                  onChangeText={setDuzenlenenUyeAdSoyad}
+                />
+
+                <Text style={styles.inputEtiket}>E-posta Adresi</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="ornek@mail.com"
+                  value={duzenlenenUyeEmail}
+                  onChangeText={setDuzenlenenUyeEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+
+                <Text style={styles.inputEtiket}>Telefon Numarası</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="05XXXXXXXXX"
+                  value={duzenlenenUyeTelefon}
+                  onChangeText={setDuzenlenenUyeTelefon}
+                  keyboardType="phone-pad"
+                />
+
+                <Text style={styles.inputEtiket}>Yeni Şifre (Değişmeyecekse boş bırakın)</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Yeni şifre..."
+                  value={duzenlenenUyeSifre}
+                  onChangeText={setDuzenlenenUyeSifre}
+                  secureTextEntry={true}
+                />
+
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1', marginTop: 4 }}>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#00205B' }}>Yönetici Yetkisi (adminMi)</Text>
+                    <Text style={{ fontSize: 10, color: '#64748b' }}>Aktifse üye çift ekran yönetim yetkisine sahip olur</Text>
+                  </View>
+                  <Switch value={duzenlenenUyeAdminMi} onValueChange={setDuzenlenenUyeAdminMi} />
+                </View>
+              </ScrollView>
+
+              <View style={[styles.satir, { marginTop: 12 }]}>
+                <TouchableOpacity
+                  style={[styles.kaydetButon, { flex: 1, backgroundColor: '#00205B', marginRight: 5, marginTop: 0 }]}
+                  onPress={uyeBilgileriniKaydetAdmin}
+                >
+                  <Text style={styles.kaydetButonYazi}>💾 Kaydet</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.kaydetButon, { flex: 1, backgroundColor: '#64748b', marginLeft: 5, marginTop: 0 }]}
+                  onPress={() => { setUyeDuzenleModalAcikMi(false); setUyeListeModalAcikMi(true); }}
+                >
+                  <Text style={styles.kaydetButonYazi}>İptal</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </Modal>
@@ -3037,7 +3589,7 @@ export default function App() {
         <Modal visible={sifreDegistirModalAcikMi} transparent={true} animationType="fade" onRequestClose={() => setSifreDegistirModalAcikMi(false)}>
           <View style={styles.modalArkaPlan}>
             <View style={[styles.dropdownMenuKonteyner, { width: 320 }]}>
-              <Text style={styles.modalBaslikYazOriginal}>🔑 Yönetici Giriş Şifresi Güncelleme</Text>
+              <Text style={styles.modalBaslikYazOriginal}>🔑 Giriş Şifresi Güncelleme</Text>
               <Text style={styles.inputEtiket}>Yeni Giriş Şifresi</Text>
               <TextInput style={styles.inputField} placeholder="Yeni şifre belirleyin..." secureTextEntry={true} value={yeniSifreForm} onChangeText={setYeniSifreForm} />
               <View style={styles.satir}>
@@ -3052,18 +3604,31 @@ export default function App() {
           </View>
         </Modal>
 
-        <Modal visible={ilDropdownAcikMi} transparent={true} animationType="fade" onRequestClose={() => setIlDropdownAcikMi(false)}>
+        <Modal visible={ilDropdownAcikMi} transparent={true} animationType="fade" onRequestClose={() => { setIlDropdownAcikMi(false); setIlAramaMetni(''); }}>
           <View style={styles.modalArkaPlan}>
             <View style={styles.dropdownMenuKonteyner}>
               <Text style={styles.modalBaslikYazOriginal}>İl Seçin</Text>
+              
+              <TextInput
+                style={[styles.inputField, { marginBottom: 8 }]}
+                placeholder="🔍 İl adı yazarak ara..."
+                placeholderTextColor="#777"
+                value={ilAramaMetni}
+                onChangeText={setIlAramaMetni}
+              />
+
               <ScrollView style={styles.modalDikeyKaydirmaAlani} nestedScrollEnabled={true}>
-                {mevcutIller.map((il, idx) => (
-                  <TouchableOpacity key={idx} style={styles.dropdownMenuSatir} onPress={() => { filtreyiKaydetVeGuncelle('il', il); setIlDropdownAcikMi(false); }}>
-                    <Text style={{ fontWeight: seciliIlFiltre === il ? 'bold' : 'normal' }}>📍 {il}</Text>
-                  </TouchableOpacity>
-                ))}
+                {filtrelenmisUyeIller.length > 0 ? (
+                  filtrelenmisUyeIller.map((il, idx) => (
+                    <TouchableOpacity key={idx} style={styles.dropdownMenuSatir} onPress={() => { filtreyiKaydetVeGuncelle('il', il); setIlDropdownAcikMi(false); setIlAramaMetni(''); }}>
+                      <Text style={{ fontWeight: seciliIlFiltre === il ? 'bold' : 'normal' }}>📍 {il}</Text>
+                    </TouchableOpacity>
+                  ))
+                ) : (
+                  <Text style={{ textAlign: 'center', color: '#64748b', paddingVertical: 15, fontSize: 12 }}>İl bulunamadı.</Text>
+                )}
               </ScrollView>
-              <TouchableOpacity style={[styles.dropdownKapatButon, { backgroundColor: '#00205B', marginTop: 10 }]} onPress={() => setIlDropdownAcikMi(false)}><Text style={{ color: '#fff' }}>Kapat</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.dropdownKapatButon, { backgroundColor: '#00205B', marginTop: 10 }]} onPress={() => { setIlDropdownAcikMi(false); setIlAramaMetni(''); }}><Text style={{ color: '#fff' }}>Kapat</Text></TouchableOpacity>
             </View>
           </View>
         </Modal>
@@ -3103,18 +3668,31 @@ export default function App() {
           </View>
         </Modal>
 
-        <Modal visible={adminIlDrop} transparent={true} animationType="fade" onRequestClose={() => setAdminIlDrop(false)}>
+        <Modal visible={adminIlDrop} transparent={true} animationType="fade" onRequestClose={() => { setAdminIlDrop(false); setAdminIlAramaMetni(''); }}>
           <View style={styles.modalArkaPlan}>
             <View style={styles.dropdownMenuKonteyner}>
               <Text style={styles.modalBaslikYazOriginal}>İl Seçin</Text>
+
+              <TextInput
+                style={[styles.inputField, { marginBottom: 8 }]}
+                placeholder="🔍 İl adı yazarak ara..."
+                placeholderTextColor="#777"
+                value={adminIlAramaMetni}
+                onChangeText={setAdminIlAramaMetni}
+              />
+
               <ScrollView style={styles.modalDikeyKaydirmaAlani} nestedScrollEnabled={true}>
-                {adminIllerListesi.map((il, idx) => (
-                  <TouchableOpacity key={idx} style={styles.dropdownMenuSatir} onPress={() => { setAdminSeciliIl(il); setAdminSeciliIlce('Hepsi'); setAdminIlDrop(false); }}>
-                    <Text style={{ fontWeight: adminSeciliIl === il ? 'bold' : 'normal' }}>📍 {il}</Text>
-                  </TouchableOpacity>
-                ))}
+                {filtrelenmisAdminIller.length > 0 ? (
+                  filtrelenmisAdminIller.map((il, idx) => (
+                    <TouchableOpacity key={idx} style={styles.dropdownMenuSatir} onPress={() => { setAdminSeciliIl(il); setAdminSeciliIlce('Hepsi'); setAdminIlDrop(false); setAdminIlAramaMetni(''); }}>
+                      <Text style={{ fontWeight: adminSeciliIl === il ? 'bold' : 'normal' }}>📍 {il}</Text>
+                    </TouchableOpacity>
+                  ))
+                ) : (
+                  <Text style={{ textAlign: 'center', color: '#64748b', paddingVertical: 15, fontSize: 12 }}>İl bulunamadı.</Text>
+                )}
               </ScrollView>
-              <TouchableOpacity style={[styles.dropdownKapatButon, { backgroundColor: '#00205B', marginTop: 10 }]} onPress={() => setAdminIlDrop(false)}><Text style={{ color: '#fff' }}>Kapat</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.dropdownKapatButon, { backgroundColor: '#00205B', marginTop: 10 }]} onPress={() => { setAdminIlDrop(false); setAdminIlAramaMetni(''); }}><Text style={{ color: '#fff' }}>Kapat</Text></TouchableOpacity>
             </View>
           </View>
         </Modal>
@@ -3237,5 +3815,45 @@ const styles = StyleSheet.create({
   sosyalMedyaBaslik: { fontSize: 13, fontWeight: '800', color: '#00205B', marginBottom: 14, letterSpacing: 0.5 },
   sosyalIkonlarSatiri: { flexDirection: 'row', justifyContent: 'center', gap: 12, flexWrap: 'wrap' },
   sosyalIkonKutusu: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
-  sosyalIkonResim: { width: '100%', height: '100%' }
+  sosyalIkonResim: { width: '100%', height: '100%' },
+  uyeKartKapsul: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: '#cbd5e1' },
+  uyeKartUstSatir: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  uyeKartSagIslemAlani: { alignItems: 'flex-end', justifyContent: 'space-between', marginLeft: 8 },
+  favoriYildizButon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    gap: 4,
+  },
+  favoriYildizButonAktif: {
+    backgroundColor: '#fef9c3',
+    borderColor: '#facc15',
+  },
+  favoriYildizIkon: {
+    fontSize: 13,
+    lineHeight: 15,
+    color: '#00205B',
+  },
+  favoriYildizIkonAktif: {
+    color: '#ca8a04',
+  },
+  favoriYildizYazi: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#00205B',
+  },
+  favoriYildizYaziAktif: {
+    color: '#854d0e',
+  },
+  anlasmaDetayBaslikButon: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginTop: 10 },
+  anlasmaDetayBaslikYazi: { fontSize: 12, fontWeight: 'bold', color: '#166534' },
+  anlasmaDetayOkYazi: { fontSize: 11, fontWeight: 'bold', color: '#4B9B28' },
+  anlasmaDetayAcilirKutu: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 8, padding: 10, marginTop: 6 },
+  anlasmaDetayMetni: { fontSize: 12, color: '#334155', lineHeight: 18 }
 });

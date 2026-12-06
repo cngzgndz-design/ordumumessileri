@@ -1,29 +1,31 @@
 {
-   "expo": {
+  "expo": {
     "name": "Mümessil",
     "slug": "ordumumessileri",
-    "version": "1.2.3",
+    "version": "1.2.4",
     "orientation": "default",
     "icon": "./assets/logo.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.cngzgndz.ordumumessilleri",
-      "buildNumber": "10",
+      "buildNumber": "11",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleLocalizations": [
+          "tr"
+        ],
         "NSPhotoLibraryUsageDescription": "Yönetici paneli üzerinden kadro ve profil görsellerini güncelleyebilmek için fotoğraf kütüphanesine erişim gereklidir (örneğin: ekip üyelerinden birinin fotoğrafını seçip yüklemek için).",
-        "NSCameraUsageDescription": "This app uses the camera for members across Turkey who want to add contracted institutions, for example when taking a photo of the agreement text or the contract signed with the institution to upload it to the system."
+        "NSCameraUsageDescription": "Türkiye genelindeki üyelerin anlaşmalı kurum ekleyebilmesi için, örneğin kurumla yapılan anlaşma metninin veya sözleşmenin fotoğrafını çekip sisteme yüklerken kamera erişimi gereklidir."
       }
-    }, 
-
+    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/logo.png"
       },
       "package": "com.cengizgunduz.ordumumessilleri",
-      "versionCode": 25,
+      "versionCode": 26,
       "softwareKeyboardLayoutMode": "pan",
       "intentFilters": [],
       "permissions": []
@@ -36,25 +38,25 @@
         "react-native-google-mobile-ads",
         {
           "androidAppId": "ca-app-pub-8577494064582289~8019317128",
-          "iosAppId": "ca-app-pub-8577494064582289~8019317128"
+          "iosAppId": "ca-app-pub-8577494064582289~9958545099"
         }
       ],
       "expo-web-browser",
       "expo-sharing",
       [
         "expo-build-properties",
-     {
-       "android": {
-         "enableProguardInReleaseBuilds": true,
-         "enableMinifyInReleaseBuilds": true,
-         "compileSdkVersion": 36,
-         "targetSdkVersion": 36,
-         "minSdkVersion": 24
-       },
-       "ios": {
-         "deploymentTarget": "16.4"
-       }
-     }
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableMinifyInReleaseBuilds": true,
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "minSdkVersion": 24
+          },
+          "ios": {
+            "deploymentTarget": "16.4"
+          }
+        }
       ]
     ],
     "extra": {

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gizlilik Politikası — Mümessil İndirim</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-soft: #eef4ff;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #0f4c81;
+      --primary-dark: #093357;
+      --accent: #0ea5e9;
+      --border: #e2e8f0;
+      --shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+      --radius: 20px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(14, 165, 233, 0.12), transparent 36%),
+        radial-gradient(circle at top right, rgba(15, 76, 129, 0.12), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      padding: 32px 16px 64px;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 60%, #1665a8 100%);
+      color: #ffffff;
+      border-radius: 28px;
+      padding: 40px 36px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      right: -60px;
+      bottom: -60px;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.07);
+      pointer-events: none;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      margin-bottom: 18px;
+      backdrop-filter: blur(8px);
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin-bottom: 12px;
+    }
+
+    .hero p {
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 16px;
+      max-width: 640px;
+    }
+
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .meta-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13.5px;
+      color: #f8fafc;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px 36px;
+      box-shadow: var(--shadow);
+    }
+
+    .intro-box {
+      background: var(--surface-soft);
+      border-left: 4px solid var(--primary);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 28px;
+      color: #1e293b;
+      font-size: 15.5px;
+    }
+
+    .section {
+      padding: 22px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section:first-of-type {
+      border-top: none;
+      padding-top: 6px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .step-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid #cfe0f5;
+    }
+
+    .section h2 {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .section p {
+      color: var(--muted);
+      font-size: 15.5px;
+      margin-bottom: 10px;
+    }
+
+    .section ul {
+      list-style: none;
+      margin-top: 10px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .section li {
+      position: relative;
+      padding-left: 24px;
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+
+    .section li::before {
+      content: "•";
+      position: absolute;
+      left: 6px;
+      top: -1px;
+      color: var(--primary);
+      font-weight: 900;
+      font-size: 18px;
+    }
+
+    .section li strong {
+      color: var(--text);
+    }
+
+    .contact-box {
+      margin-top: 28px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .contact-box h3 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .contact-box p {
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--primary);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14.5px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    .btn:hover {
+      background: var(--primary-dark);
+      transform: translateY(-1px);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+      margin-top: 24px;
+    }
+
+    @media (max-width: 640px) {
+      .hero {
+        padding: 28px 22px;
+        border-radius: 22px;
+      }
+      .card {
+        padding: 22px 20px;
+        border-radius: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="hero">
+      <div class="badge">Mümessil İndirim • Yasal Bilgilendirme</div>
+      <h1>Gizlilik Politikası</h1>
+      <p>
+        Türkiye genelindeki ilaç mümessilleri ve sağlık sektörü çalışanları için sunulan
+        <strong>Mümessil İndirim</strong> mobil uygulamasında gizliliğinize ve verilerinize nasıl yaklaştığımızı şeffaf biçimde paylaşıyoruz.
+      </p>
+      <div class="meta-bar">
+        <div class="meta-pill">Uygulama: <strong>Mümessil İndirim</strong></div>
+        <div class="meta-pill">Son Güncelleme: <strong>Kasım 2026</strong></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="intro-box">
+        <strong>Mümessil İndirim</strong> mobil uygulaması kullanıcıların gizliliğine önem verir. Bu politika, hangi verilerin toplandığını, nasıl işlendiğini ve güvenliğinin nasıl sağlandığını açıklar.
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <span class="step-num">1</span>
+          <h2>Toplanan ve İşlenen Bilgiler</h2>
+        </div>
+        <p>
+          Uygulamamız, kullanıcı deneyimini iyileştirmek, kurumsal anlaşma içeriklerini sunmak ve temel uygulama işlevlerini yerine getirmek amacıyla gerekli düzeyde veri işleyebilir:
+        </p>
+        <ul>
+          <li><strong>Hesap ve Profil Bilgileri:</strong> Üyelik, giriş veya profil işlemleriniz sırasında paylaştığınız temel bilgiler hizmetin sunulması amacıyla kullanılır.</li>
+          <li><strong>Anlaşma ve Görsel İçerikleri:</strong> Anlaşmalı kurum eklemek amacıyla yüklenen sözleşme veya anlaşma metni görselleri ve profil fotoğrafları, ilgili özelliğin çalışması ve doğrulama süreçleri kapsamında işlenir. Kamera ve fotoğraf kütüphanesi erişimi yalnızca sizin izninizle kullanılır.</li>
+          <li><strong>Teknik ve Kullanım Verileri:</strong> Uygulama kararlılığı, hata tespiti ve performans iyileştirmeleri için temel teknik veriler işlenebilir. Aktif reklam bileşenleri bulunması halinde standart reklam/performans verileri oluşabilir.</li>
+        </ul>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <span class="step-num">2</span>
+          <h2>Bilgilerin Kullanım Amaçları</h2>
+        </div>
+        <ul>
+          <li>Türkiye genelindeki mümessillere yönelik kurumsal indirim ve anlaşma bilgilerini görüntülemek ve paylaşım akışını yürütmek,</li>
+          <li>Uygulama ekranlarını, filtreleme ve içerik özelliklerini güvenli ve kesintisiz işletmek,</li>
+          <li>Destek taleplerini yanıtlamak ve hizmet kalitesini geliştirmek.</li>
+        </ul>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <span class="step-num">3</span>
+          <h2>Verilerin Güvenliği</h2>
+        </div>
+        <p>
+          Kullanıcı verilerinin güvenliği bizim için önemlidir. Bilgileriniz yetkisiz erişime, ifşaya, değişikliğe veya kayba karşı uygun teknik ve idari önlemlerle korunur ve yalnızca gerekli olduğu süre boyunca saklanır.
+        </p>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <span class="step-num">4</span>
+          <h2>Üçüncü Taraf Hizmetler</h2>
+        </div>
+        <p>
+          Uygulama; barındırma, kimlik doğrulama, analitik veya reklam gibi işlevler için güvenilir üçüncü taraf altyapı ve hizmet sağlayıcılarından yararlanabilir. Bu hizmetler kendi gizlilik politikalarına tabidir.
+        </p>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <span class="step-num">5</span>
+          <h2>İletişim</h2>
+        </div>
+        <p>
+          Gizlilik politikamız ve kişisel verilerinizle ilgili her türlü soru ve talebiniz için bizimle doğrudan iletişime geçebilirsiniz.
+        </p>
+
+        <div class="contact-box">
+          <div>
+            <h3>İletişim E-Postası</h3>
+            <p><strong>cngzgndz@gmail.com</strong></p>
+          </div>
+          <a class="btn" href="mailto:cngzgndz@gmail.com?subject=M%C3%BCmessil%20%C4%B0ndirim%20-%20Gizlilik%20Politikas%C4%B1">
+            E-posta Gönder
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      © 2026 Mümessil İndirim • Tüm hakları saklıdır.
+    </footer>
+  </main>
+</body>
+</html>
