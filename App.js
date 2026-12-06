@@ -222,6 +222,7 @@ export default function App() {
   const [sadeceFavorilerGelsinMi, setSadeceFavorilerGelsinMi] = useState(false);
   const [favoriKurumlar, setFavoriKurumlar] = useState([]);
   const [acikAnlasmaDetaylari, setAcikAnlasmaDetaylari] = useState({});
+  const [sonKurumDetayAcikMi, setSonKurumDetayAcikMi] = useState(false);
 
   if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -1877,12 +1878,16 @@ export default function App() {
   const [aktifSonKurumIndex, setAktifSonKurumIndex] = useState(0);
 
   useEffect(() => {
-    if (sonBesKurum.length <= 1) return;
+    if (sonBesKurum.length <= 1 || sonKurumDetayAcikMi) return;
     const interval = setInterval(() => {
       setAktifSonKurumIndex(prev => (prev + 1) % sonBesKurum.length);
     }, 4000);
     return () => clearInterval(interval);
-  }, [sonBesKurum.length]);
+  }, [sonBesKurum.length, sonKurumDetayAcikMi]);
+
+  useEffect(() => {
+    setSonKurumDetayAcikMi(false);
+  }, [aktifSonKurumIndex]);
 
   const sozlesmesiYaklasanlariFiltrele = () => {
     const bugun = new Date();
@@ -2093,17 +2098,39 @@ export default function App() {
                 {(() => {
                   const kurum = sonBesKurum[aktifSonKurumIndex % sonBesKurum.length];
                   return (
-                    <TouchableOpacity style={styles.sonEklenenKart} activeOpacity={0.9} onPress={() => haritadaKonumAc(kurum.ad, kurum.ilce, kurum.il)}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.sonKurumIsim}>{kurum.ad}</Text>
-                          <Text style={styles.sonKurumDetay}>📍 {kurum.ilce || 'Merkez'} / {kurum.il || 'Ordu'} - {kurum.kategori}</Text>
+                    <View style={styles.sonEklenenKart}>
+                      <TouchableOpacity activeOpacity={0.9} onPress={() => haritadaKonumAc(kurum.ad, kurum.ilce, kurum.il)}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <View style={{ flex: 1, marginRight: 8 }}>
+                            <Text style={styles.sonKurumIsim}>{kurum.ad}</Text>
+                            <Text style={styles.sonKurumDetay}>📍 {kurum.ilce || 'Merkez'} / {kurum.il || 'Ordu'} - {kurum.kategori}</Text>
+                          </View>
+                          <View style={styles.sonKurumAvantajKutu}>
+                            <Text style={styles.sonKurumAvantajYazi}>Avantaj</Text>
+                          </View>
                         </View>
-                        <View style={styles.sonKurumAvantajKutu}>
-                          <Text style={styles.sonKurumAvantajYazi}>{kurum.indirim || 'Avantaj'}</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.anlasmaDetayBaslikButon}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                          setSonKurumDetayAcikMi(prev => !prev);
+                        }}
+                      >
+                        <Text style={styles.anlasmaDetayBaslikYazi}>📋 Anlaşma Detayı</Text>
+                        <Text style={styles.anlasmaDetayOkYazi}>{sonKurumDetayAcikMi ? '▲ Gizle' : '▼ Gör'}</Text>
+                      </TouchableOpacity>
+
+                      {sonKurumDetayAcikMi && (
+                        <View style={styles.anlasmaDetayAcilirKutu}>
+                          <Text style={styles.anlasmaDetayMetni}>
+                            {kurum.indirim || 'Anlaşmalı kurum avantajı geçerlidir.'}
+                          </Text>
                         </View>
-                      </View>
-                    </TouchableOpacity>
+                      )}
+                    </View>
                   );
                 })()}
               </View>
@@ -2363,7 +2390,7 @@ export default function App() {
 
             <View style={[styles.adminBlok, { marginTop: 15, borderColor: '#ef4444', borderWidth: 2 }]}>
               <TouchableOpacity style={styles.akordeonBaslikAlani} onPress={() => setSozlesmesiYaklasanlarAcikMi(!sozlesmesiYaklasanlarAcikMi)}>
-                <Text style={[styles.blokBaslikDokunmatik, { color: '#b91c1c', marginBottom: 0 }]}>🚨 Sözleşmesi Yaklaşanlar / Yenileme Bekleyenler ({sozlesmesiYaklasanListesi.length})</Text>
+                <Text style={[styles.blokBaslikDokunmatik, { color: '#b91c1c', marginBottom: 0 }]}>🚨 Sözleşmesi Yaklaşanlar / Yenilenecekler ({sozlesmesiYaklasanListesi.length})</Text>
                 <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#b91c1c' }}>{sozlesmesiYaklasanlarAcikMi ? '➖' : '➕'}</Text>
               </TouchableOpacity>
 
@@ -3852,8 +3879,8 @@ const styles = StyleSheet.create({
     color: '#854d0e',
   },
   anlasmaDetayBaslikButon: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginTop: 10 },
-  anlasmaDetayBaslikYazi: { fontSize: 12, fontWeight: 'bold', color: '#166534' },
-  anlasmaDetayOkYazi: { fontSize: 11, fontWeight: 'bold', color: '#4B9B28' },
+  anlasmaDetayBaslikYazi: { fontSize: 12, fontWeight: '700', color: '#166534' },
+  anlasmaDetayOkYazi: { fontSize: 11, fontWeight: '700', color: '#4B9B28' },
   anlasmaDetayAcilirKutu: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 8, padding: 10, marginTop: 6 },
-  anlasmaDetayMetni: { fontSize: 12, color: '#334155', lineHeight: 18 }
+  anlasmaDetayMetni: { fontSize: 13, color: '#00205B', fontWeight: '600', lineHeight: 19 },
 });
