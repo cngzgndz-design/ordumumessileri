@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 
 import { initializeApp, getApp } from 'firebase/app';
 import { getApps } from 'firebase/app';
-import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, setDoc, getDocs, getDoc, increment, writeBatch } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, setDoc, getDocs, getDoc, increment, writeBatch, where } from 'firebase/firestore';
 import { LogBox, StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, Modal, Linking, Platform, Image, Alert, Switch, SafeAreaView, LayoutAnimation, UIManager } from 'react-native';
 
 LogBox.ignoreLogs(['props.pointerEvents is deprecated']);
@@ -673,10 +673,27 @@ export default function App() {
 
     try {
       if (uyeKayitModu) {
+        const temizEmail = authEmail.trim().toLowerCase();
+        const mevcutSnap = await getDocs(query(collection(db, "uyeler"), where("email", "==", temizEmail)));
+        let mailZatenVarMi = !mevcutSnap.empty;
+        if (!mailZatenVarMi) {
+          const tumUyelerSnap = await getDocs(collection(db, "uyeler"));
+          tumUyelerSnap.forEach((d) => {
+            const uEmail = (d.data()?.email || '').trim().toLowerCase();
+            if (uEmail === temizEmail) {
+              mailZatenVarMi = true;
+            }
+          });
+        }
+        if (mailZatenVarMi) {
+          setGirisHatasi('Bu e-posta adresi zaten kayıtlı.');
+          return;
+        }
+
         const sifrelenmisSifre = sifrele(authSifre);
         const yeniUyeVerisi = {
           adSoyad: authAdSoyad.trim(),
-          email: authEmail.trim(),
+          email: temizEmail,
           telefon: authTelefon.trim() || '',
           sifre: sifrelenmisSifre,
           favoriKurumlar: [],
@@ -687,7 +704,7 @@ export default function App() {
         const olusturulanUye = {
           id: docRef.id,
           adSoyad: authAdSoyad.trim(),
-          email: authEmail.trim(),
+          email: temizEmail,
           telefon: authTelefon.trim(),
           adminMi: false
         };
@@ -709,7 +726,7 @@ export default function App() {
         querySnapshot.forEach((docSnap) => {
           const dat = docSnap.data();
           const dbSifreCozulmus = sifreCoz(dat.sifre);
-          if (dat.email.toLowerCase() === authEmail.trim().toLowerCase() && (dat.sifre === authSifre || dbSifreCozulmus === authSifre)) {
+          if ((dat.email || '').toLowerCase() === authEmail.trim().toLowerCase() && (dat.sifre === authSifre || dbSifreCozulmus === authSifre)) {
             bulunanUye = {
               id: docSnap.id,
               adSoyad: dat.adSoyad || '',
@@ -2213,6 +2230,14 @@ export default function App() {
                                 >
                                   {favoriMi ? 'Favorilerde' : 'Favorilere Ekle'}
                                 </Text>
+                              </TouchableOpacity>
+
+                              <TouchableOpacity
+                                style={styles.uyeYolTarifiButon}
+                                onPress={() => haritadaKonumAc(item.ad, item.ilce, item.il)}
+                                activeOpacity={0.75}
+                              >
+                                <Text style={styles.uyeYolTarifiYazi}>📍 Yol Tarifi</Text>
                               </TouchableOpacity>
                             </View>
                           </View>
@@ -3808,6 +3833,21 @@ const styles = StyleSheet.create({
   kartSagKonteyner: { alignItems: 'center', gap: 6, minWidth: 95 },
   yolTarifiButon: { backgroundColor: '#007A87', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 6, width: 90, alignItems: 'center', marginTop: 4 },
   yolTarifiYazi: { color: '#fff', fontSize: 10, fontWeight: 'bold' },
+  uyeYolTarifiButon: {
+    backgroundColor: '#007A87',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+    minWidth: 96,
+  },
+  uyeYolTarifiYazi: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   adminBlok: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 15, borderWidth: 1, borderColor: '#cbd5e1' },
   akordeonBaslikAlani: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5 },
   blokBaslik: { fontSize: 16, fontWeight: 'bold', color: '#00205B', marginBottom: 15, borderBottomWidth: 1, borderBottomColor: '#e2e8f0', paddingBottom: 5 },
@@ -3838,49 +3878,97 @@ const styles = StyleSheet.create({
   kartSag: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0fdf4', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, minWidth: 90, borderColor: '#bbf7d0', borderWidth: 1, marginBottom: 4 },
   indirimOrani: { fontSize: 12, fontWeight: 'bold', color: '#4B9B28', textAlign: 'center' },
   indirimEtiket: { fontSize: 9, color: '#475569', fontWeight: 'bold', marginTop: 2 },
-  sosyalMedyaDisKapsul: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 16, borderWidth: 1, borderColor: '#cbd5e1', marginTop: 15, width: '100%', alignItems: 'center' },
-  sosyalMedyaBaslik: { fontSize: 13, fontWeight: '800', color: '#00205B', marginBottom: 14, letterSpacing: 0.5 },
-  sosyalIkonlarSatiri: { flexDirection: 'row', justifyContent: 'center', gap: 12, flexWrap: 'wrap' },
-  sosyalIkonKutusu: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
-  sosyalIkonResim: { width: '100%', height: '100%' },
-  uyeKartKapsul: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: '#cbd5e1' },
-  uyeKartUstSatir: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  uyeKartSagIslemAlani: { alignItems: 'flex-end', justifyContent: 'space-between', marginLeft: 8 },
-  favoriYildizButon: {
+  sosyalMedyaDisKapsul: { backgroundColor: '#ffffff', borderRadius: 12, padding: 14, marginTop: 15, marginBottom: 15, borderWidth: 1, borderColor: '#cbd5e1', alignItems: 'center' },
+  sosyalMedyaBaslik: { fontSize: 13, fontWeight: 'bold', color: '#00205B', marginBottom: 8, textAlign: 'center' },
+  sosyalIkonlarSatiri: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
+  sosyalIkonKutusu: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0', overflow: 'hidden' },
+  sosyalIkonResim: { width: 24, height: 24 },
+
+  uyeKartKapsul: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  uyeKartUstSatir: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  uyeKartSagIslemAlani: {
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 8,
+  },
+  favoriYildizButon: {
     backgroundColor: '#f8fafc',
     borderWidth: 1,
     borderColor: '#cbd5e1',
-    borderRadius: 8,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 96,
   },
   favoriYildizButonAktif: {
     backgroundColor: '#fef9c3',
     borderColor: '#facc15',
   },
   favoriYildizIkon: {
-    fontSize: 13,
-    lineHeight: 15,
-    color: '#00205B',
+    fontSize: 16,
+    lineHeight: 18,
+    color: '#64748b',
   },
   favoriYildizIkonAktif: {
-    color: '#ca8a04',
+    color: '#eab308',
   },
   favoriYildizYazi: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    color: '#00205B',
+    color: '#475569',
+    marginTop: 2,
   },
   favoriYildizYaziAktif: {
     color: '#854d0e',
   },
-  anlasmaDetayBaslikButon: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginTop: 10 },
-  anlasmaDetayBaslikYazi: { fontSize: 12, fontWeight: '700', color: '#166534' },
-  anlasmaDetayOkYazi: { fontSize: 11, fontWeight: '700', color: '#4B9B28' },
-  anlasmaDetayAcilirKutu: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 8, padding: 10, marginTop: 6 },
-  anlasmaDetayMetni: { fontSize: 13, color: '#00205B', fontWeight: '600', lineHeight: 19 },
+anlasmaDetayBaslikButon: {
+  marginTop: 10,
+  paddingVertical: 8,
+  paddingHorizontal: 12,
+  backgroundColor: '#f0fdf4',
+  borderWidth: 1,
+  borderColor: '#bbf7d0',
+  borderRadius: 8,
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+},
+anlasmaDetayBaslikYazi: {
+  fontSize: 12,
+  fontWeight: 'bold',
+  color: '#166534',
+},
+anlasmaDetayOkYazi: {
+  fontSize: 11,
+  fontWeight: '700',
+  color: '#166534',
+  marginLeft: 8,
+},
+anlasmaDetayAcilirKutu: {
+  marginTop: 8,
+  backgroundColor: '#ffffff',
+  borderWidth: 1,
+  borderColor: '#bbf7d0',
+  borderRadius: 8,
+  padding: 10,
+},
+anlasmaDetayMetni: {
+  fontSize: 13,
+  fontWeight: '600',
+  color: '#00205B',
+  lineHeight: 18,
+},
 });
