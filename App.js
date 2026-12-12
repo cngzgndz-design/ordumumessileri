@@ -2280,7 +2280,7 @@ const adminSifreGuncelle = async () => {
 
             {sonBesKurum.length > 0 && (
               <View style={styles.sonEklenenlerKapsul}>
-                <Text style={styles.sonEklenenlerBaslik}>🌟 Son Eklenen 5 Anlaşmalı Kurum (Yol Tarifi İçin Tıklayın)</Text>
+                <Text style={styles.sonEklenenlerBaslik}>🌟 Son Eklenen Kurumlar (Yol Tarifi İçin Tıklayın)</Text>
                 {(() => {
                   const kurum = sonBesKurum[aktifSonKurumIndex % sonBesKurum.length];
                   return (
@@ -4025,7 +4025,7 @@ const styles = StyleSheet.create({
   gridMenuIkon: { fontSize: 18, marginBottom: 4 },
   gridMenuBaslik: { color: '#fff', fontSize: 11, fontWeight: 'bold', textAlign: 'center' },
   sonEklenenlerKapsul: { backgroundColor: '#fff', padding: 12, borderRadius: 10, marginBottom: 12, elevation: 2, borderWidth: 1, borderColor: '#e2e8f0' },
-  sonEklenenlerBaslik: { fontSize: 12, fontWeight: 'bold', color: '#00205B', marginBottom: 8 },
+  sonEklenenlerBaslik: { fontSize: 12, fontWeight: 'bold', color: '#007A87', marginBottom: 6, textAlign: 'center' },
   sonEklenenKart: { backgroundColor: '#f8fafc', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' },
   sonKurumIsim: { fontSize: 13, fontWeight: 'bold', color: '#00205B' },
   sonKurumDetay: { fontSize: 11, color: '#64748b', marginTop: 2 },

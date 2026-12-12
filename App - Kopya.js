@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 
 import { initializeApp, getApp, getApps } from 'firebase/app';
-import { getAuth, sendPasswordResetEmail, createUserWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, sendPasswordResetEmail, createUserWithEmailAndPassword, signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, setDoc, getDocs, getDoc, increment, writeBatch, where } from 'firebase/firestore';
 import { LogBox, StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, Modal, Linking, Platform, Image, Alert, Switch, SafeAreaView, LayoutAnimation, UIManager, KeyboardAvoidingView } from 'react-native';
 
@@ -174,7 +174,7 @@ export default function App() {
     try {
       await sendPasswordResetEmail(auth, hedefMail);
       setGirisHatasi('');
-      Alert.alert("Başarılı", "Şifre sıfırlama maili gönderildi.");
+      Alert.alert("Başarılı", "Şifre sıfırlama maili gönderildi. Yeni şifrenizi belirledikten sonra uygulamaya yeni şifrenizle giriş yapın.");
     } catch (e) {
       console.log("Şifre sıfırlama hatası:", e?.code, e?.message);
       if (e?.code === 'auth/user-not-found') {
@@ -747,7 +747,7 @@ export default function App() {
           telefon: authTelefon.trim(),
           adminMi: false
         };
-        
+
         setGirisYapmisKullanici(olusturulanUye);
         setAdminGirisYaptiMi(false);
         setMevcutEkran('uye');
@@ -759,23 +759,71 @@ export default function App() {
         Alert.alert("Başarılı", "🎉 Başarıyla üye oldunuz ve giriş yapıldı!");
         setProfilModalAcikMi(false);
       } else {
+        const girisMail = authEmail.trim().toLowerCase();
+        let bulunanUye = null;
+
         const q = query(collection(db, "uyeler"));
         const querySnapshot = await getDocs(q);
-        let bulunanUye = null;
+        let eslesenUyeKaydi = null;
         querySnapshot.forEach((docSnap) => {
           const dat = docSnap.data();
-          const dbSifreCozulmus = sifreCoz(dat.sifre);
-          if ((dat.email || '').toLowerCase() === authEmail.trim().toLowerCase() && (dat.sifre === authSifre || dbSifreCozulmus === authSifre)) {
-            bulunanUye = {
-              id: docSnap.id,
-              authUid: dat.authUid || '',
-              adSoyad: dat.adSoyad || '',
-              email: dat.email,
-              telefon: dat.telefon,
-              adminMi: dat.adminMi === true
-            };
+          if ((dat.email || '').trim().toLowerCase() === girisMail) {
+            eslesenUyeKaydi = { id: docSnap.id, ...dat };
           }
         });
+
+        try {
+          const authGiris = await signInWithEmailAndPassword(auth, girisMail, authSifre);
+          const authUid = authGiris?.user?.uid || '';
+
+          if (eslesenUyeKaydi) {
+            await updateDoc(doc(db, "uyeler", eslesenUyeKaydi.id), {
+              sifre: sifrele(authSifre),
+              authUid: authUid || eslesenUyeKaydi.authUid || ''
+            });
+            bulunanUye = {
+              id: eslesenUyeKaydi.id,
+              authUid: authUid || eslesenUyeKaydi.authUid || '',
+              adSoyad: eslesenUyeKaydi.adSoyad || '',
+              email: eslesenUyeKaydi.email || girisMail,
+              telefon: eslesenUyeKaydi.telefon || '',
+              adminMi: eslesenUyeKaydi.adminMi === true
+            };
+          } else {
+            bulunanUye = {
+              id: authUid,
+              authUid,
+              adSoyad: '',
+              email: girisMail,
+              telefon: '',
+              adminMi: false
+            };
+          }
+        } catch (authErr) {
+          if (
+            eslesenUyeKaydi &&
+            !eslesenUyeKaydi.authUid &&
+            (eslesenUyeKaydi.sifre === authSifre || sifreCoz(eslesenUyeKaydi.sifre) === authSifre)
+          ) {
+            const yeniAuthKayit = await createUserWithEmailAndPassword(auth, girisMail, authSifre);
+            const yeniUid = yeniAuthKayit?.user?.uid || '';
+            await updateDoc(doc(db, "uyeler", eslesenUyeKaydi.id), {
+              sifre: sifrele(authSifre),
+              authUid: yeniUid
+            });
+            bulunanUye = {
+              id: eslesenUyeKaydi.id,
+              authUid: yeniUid,
+              adSoyad: eslesenUyeKaydi.adSoyad || '',
+              email: eslesenUyeKaydi.email || girisMail,
+              telefon: eslesenUyeKaydi.telefon || '',
+              adminMi: eslesenUyeKaydi.adminMi === true
+            };
+          } else {
+            setGirisHatasi('E-posta adresi veya şifre hatalı.');
+            return;
+          }
+        }
 
         if (bulunanUye) {
           setGirisYapmisKullanici(bulunanUye);
@@ -812,13 +860,35 @@ export default function App() {
 
   const profilBilgileriniGuncelle = async () => {
     if (!girisYapmisKullanici || !girisYapmisKullanici.id) return;
+    const yeniSifreTemiz = profilSifreGuncelle.trim();
+
+    if (yeniSifreTemiz && yeniSifreTemiz.length < 6) {
+      const uyariMesaji = "Şifre en az 6 karakter olmalıdır.";
+      if (Platform.OS === 'web') window.alert(uyariMesaji);
+      else Alert.alert("Uyarı", uyariMesaji);
+      return;
+    }
+
     try {
+      if (yeniSifreTemiz) {
+        if (!auth.currentUser) {
+          const hataMesaji = "Kimlik doğrulama oturumu bulunamadı. Şifrenizi güncellemek için lütfen çıkış yapıp tekrar giriş yapın.";
+          if (Platform.OS === 'web') window.alert(hataMesaji);
+          else Alert.alert("Uyarı", hataMesaji);
+          return;
+        }
+        await updatePassword(auth.currentUser, yeniSifreTemiz);
+      }
+
       const guncellemeVerisi = { 
         adSoyad: profilAdSoyadGuncelle.trim(), 
         telefon: profilTelefonGuncelle.trim() 
       };
-      if (profilSifreGuncelle.trim()) {
-        guncellemeVerisi.sifre = sifrele(profilSifreGuncelle.trim());
+      if (yeniSifreTemiz) {
+        guncellemeVerisi.sifre = sifrele(yeniSifreTemiz);
+        if (auth.currentUser?.uid) {
+          guncellemeVerisi.authUid = auth.currentUser.uid;
+        }
       }
       await updateDoc(doc(db, "uyeler", girisYapmisKullanici.id), guncellemeVerisi);
       
@@ -834,10 +904,13 @@ export default function App() {
         Alert.alert("Başarılı", "✅ Profil bilgileriniz başarıyla güncellendi!");
       }
     } catch (e) {
+      const mesaj = e?.code === 'auth/requires-recent-login'
+        ? "Güvenlik gereği şifre değiştirmek için yeniden giriş yapmalısınız."
+        : ("Güncelleme hatası: " + (e?.message || 'Bilinmeyen hata'));
       if (Platform.OS === 'web') {
-        window.alert("Hata: " + e.message);
+        window.alert(mesaj);
       } else {
-        Alert.alert("Hata", "Güncelleme hatası: " + e.message);
+        Alert.alert("Hata", mesaj);
       }
     }
   };
@@ -896,15 +969,26 @@ export default function App() {
       return;
     }
 
+    const yeniSifreTemiz = duzenlenenUyeSifre.trim();
+    if (yeniSifreTemiz && yeniSifreTemiz.length < 6) {
+      Alert.alert("Uyarı", "Şifre en az 6 karakter olmalıdır.");
+      return;
+    }
+
     try {
+      const hedefMail = duzenlenenUyeEmail.trim().toLowerCase();
+      if (yeniSifreTemiz && auth.currentUser && (auth.currentUser.email || '').toLowerCase() === hedefMail) {
+        await updatePassword(auth.currentUser, yeniSifreTemiz);
+      }
+
       const guncellemeVerisi = {
         adSoyad: duzenlenenUyeAdSoyad.trim(),
         email: duzenlenenUyeEmail.trim(),
         telefon: duzenlenenUyeTelefon.trim(),
         adminMi: Boolean(duzenlenenUyeAdminMi),
       };
-      if (duzenlenenUyeSifre.trim()) {
-        guncellemeVerisi.sifre = sifrele(duzenlenenUyeSifre.trim());
+      if (yeniSifreTemiz) {
+        guncellemeVerisi.sifre = sifrele(yeniSifreTemiz);
       }
 
       await updateDoc(doc(db, "uyeler", duzenlenenUyeId), guncellemeVerisi);
@@ -937,10 +1021,13 @@ export default function App() {
         Alert.alert("Başarılı", "✅ Üye bilgileri başarıyla güncellendi!");
       }
     } catch (e) {
+      const mesaj = e?.code === 'auth/requires-recent-login'
+        ? "Güvenlik gereği şifre değiştirmek için yeniden giriş yapmalısınız."
+        : ("Üye güncellenirken hata oluştu: " + (e?.message || 'Bilinmeyen hata'));
       if (Platform.OS === 'web') {
-        window.alert("Hata: " + e.message);
+        window.alert(mesaj);
       } else {
-        Alert.alert("Hata", "Üye güncellenirken hata oluştu: " + e.message);
+        Alert.alert("Hata", mesaj);
       }
     }
   };
@@ -1760,20 +1847,33 @@ export default function App() {
     } catch (e) { Alert.alert("Hata", "Hata: " + e.message); }
   };
 
-  const adminSifreGuncelle = async () => {
-    if (!yeniSifreForm.trim()) { Alert.alert("Uyarı", "Lütfen yeni bir şifre girin."); return; }
+const adminSifreGuncelle = async () => {
+    const yeniSifreTemiz = yeniSifreForm.trim();
+    if (!yeniSifreTemiz) { Alert.alert("Uyarı", "Lütfen yeni bir şifre girin."); return; }
+    if (yeniSifreTemiz.length < 6) { Alert.alert("Uyarı", "Şifre en az 6 karakter olmalıdır."); return; }
     if (!girisYapmisKullanici || !girisYapmisKullanici.id) {
       Alert.alert("Hata", "Aktif yönetici oturumu bulunamadı.");
       return;
     }
     try {
+      if (!auth.currentUser) {
+        Alert.alert("Uyarı", "Kimlik doğrulama oturumu bulunamadı. Lütfen çıkış yapıp tekrar giriş yapın.");
+        return;
+      }
+      await updatePassword(auth.currentUser, yeniSifreTemiz);
       await updateDoc(doc(db, "uyeler", girisYapmisKullanici.id), {
-        sifre: sifrele(yeniSifreForm.trim())
+        sifre: sifrele(yeniSifreTemiz),
+        authUid: auth.currentUser.uid
       });
-      Alert.alert("Başarılı", "Giriş şifreniz güncellendi!");
+      Alert.alert("Başarılı", "Giriş şifreniz hem kimlik doğrulamada hem de üye kaydında güncellendi!");
       setYeniSifreForm('');
       setSifreDegistirModalAcikMi(false);
-    } catch (e) { Alert.alert("Hata", "Hata: " + e.message); }
+    } catch (e) {
+      const mesaj = e?.code === 'auth/requires-recent-login'
+        ? "Güvenlik gereği şifre değiştirmek için yeniden giriş yapmalısınız."
+        : ("Hata: " + (e?.message || 'Bilinmeyen hata'));
+      Alert.alert("Hata", mesaj);
+    }
   };
 
   const sponsorEkle = async () => {
@@ -2180,7 +2280,7 @@ export default function App() {
 
             {sonBesKurum.length > 0 && (
               <View style={styles.sonEklenenlerKapsul}>
-                <Text style={styles.sonEklenenlerBaslik}>🌟 Son Eklenen 5 Anlaşmalı Kurum (Yol Tarifi İçin Tıklayın)</Text>
+                <Text style={styles.sonEklenenlerBaslik}>🌟 Son Eklenen Kurumlar (Yol Tarifi İçin Tıklayın)</Text>
                 {(() => {
                   const kurum = sonBesKurum[aktifSonKurumIndex % sonBesKurum.length];
                   return (
@@ -3908,97 +4008,87 @@ const logoStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   safeAreaKonteyner: { flex: 1, backgroundColor: '#EBF0F5' },
-  anaScrollKonteyner: { flex: 1, backgroundColor: '#EBF0F5' },
-  anaScrollIcerik: { paddingHorizontal: '2%', alignSelf: 'center', width: '100%', maxWidth: 1200, paddingBottom: 30 },
-  ustSponsorBannerKapsul: { width: '100%', marginBottom: 10, marginTop: 10 },
-  sponsorBannerIcerik: { backgroundColor: '#ffffff', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#cbd5e1' },
-  sponsorBannerBos: { backgroundColor: '#1e293b', borderRadius: 12, padding: 12, alignItems: 'center', borderWidth: 1, borderColor: '#334155' },
-  anaLogoAlani: { alignItems: 'center', marginTop: 10, marginBottom: 10, width: '100%' },
-  ustAksiyonBari: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 10 },
-  hamburgerMenuAlaniKapsul: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  navBar: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 10, padding: 5, marginBottom: 15, borderWidth: 1, borderColor: '#cbd5e1' },
+  anaScrollKonteyner: { flex: 1 },
+  anaScrollIcerik: { padding: 15, paddingBottom: 140 },
+  ustSponsorBannerKapsul: { width: '100%', minHeight: 45, marginBottom: 10, justifyContent: 'center' },
+  sponsorBannerIcerik: { width: '100%', borderRadius: 10, overflow: 'hidden', backgroundColor: '#fff', elevation: 2, borderWidth: 1, borderColor: '#e2e8f0' },
+  sponsorBannerBos: { width: '100%', height: 55, backgroundColor: '#1e293b', borderRadius: 10, justifyContent: 'center', paddingHorizontal: 15, elevation: 2 },
+  anaLogoAlani: { alignItems: 'center', marginBottom: 5 },
+  ustAksiyonBari: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: 10 },
+  hamburgerMenuAlaniKapsul: { padding: 6 },
+  navBar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 10, padding: 4, marginBottom: 15, elevation: 2 },
   navButon: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
   aktifNav: { backgroundColor: '#00205B' },
-  navYazi: { color: '#475569', fontWeight: 'bold' },
-  
-  gridMenuKapsul: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 15 },
-  gridMenuKutu: { width: '31%', borderRadius: 14, paddingVertical: 16, paddingHorizontal: 5, alignItems: 'center', marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 3, elevation: 3 },
-  gridMenuIkon: { fontSize: 24, marginBottom: 6 },
-  gridMenuBaslik: { fontSize: 12, fontWeight: 'bold', color: '#FFFFFF', textAlign: 'center' },
-
-  filtrelemeKutusu: { backgroundColor: '#fff', padding: 12, borderRadius: 10, marginBottom: 15, borderWidth: 1, borderColor: '#cbd5e1' },
-  filtreBaslik: { fontSize: 13, fontWeight: 'bold', color: '#00205B', marginBottom: 8 },
-  sonEklenenlerKapsul: { backgroundColor: '#ffffff', borderRadius: 12, padding: 12, marginBottom: 15, borderWidth: 1, borderColor: '#007A87' },
+  navYazi: { fontSize: 13, fontWeight: 'bold', color: '#00205B' },
+  gridMenuKapsul: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, gap: 6 },
+  gridMenuKutu: { flex: 1, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', elevation: 2 },
+  gridMenuIkon: { fontSize: 18, marginBottom: 4 },
+  gridMenuBaslik: { color: '#fff', fontSize: 11, fontWeight: 'bold', textAlign: 'center' },
+  sonEklenenlerKapsul: { backgroundColor: '#fff', padding: 12, borderRadius: 10, marginBottom: 12, elevation: 2, borderWidth: 1, borderColor: '#e2e8f0' },
   sonEklenenlerBaslik: { fontSize: 12, fontWeight: 'bold', color: '#007A87', marginBottom: 6, textAlign: 'center' },
-  sonEklenenKart: { backgroundColor: '#f0fdf4', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' },
+  sonEklenenKart: { backgroundColor: '#f8fafc', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' },
   sonKurumIsim: { fontSize: 13, fontWeight: 'bold', color: '#00205B' },
-  sonKurumDetay: { fontSize: 11, color: '#475569', marginTop: 2 },
-  sonKurumAvantajKutu: { backgroundColor: '#166534', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  sonKurumAvantajYazi: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-
+  sonKurumDetay: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  sonKurumAvantajKutu: { backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#bbf7d0' },
+  sonKurumAvantajYazi: { color: '#166534', fontSize: 10, fontWeight: 'bold' },
+  filtrelemeKutusu: { backgroundColor: '#fff', padding: 12, borderRadius: 10, marginBottom: 10, elevation: 2 },
+  filtreBaslik: { fontSize: 13, fontWeight: 'bold', color: '#00205B' },
+  satir: { flexDirection: 'row', alignItems: 'center' },
   dropdownKutusu: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 10, justifyContent: 'center' },
-  dropdownKutusuYazisi: { fontSize: 12, color: '#00205B', fontWeight: 'bold' },
-  aramaBar: { backgroundColor: '#fff', borderRadius: 10, padding: 12, fontSize: 14, borderWidth: 1, borderColor: '#cbd5e1', marginBottom: 15 },
-  manuelLimitSatiri: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 10, borderRadius: 10, marginBottom: 15, borderWidth: 1, borderColor: '#cbd5e1' },
-  manuelLimitInputKutusu: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, width: 65, height: 38, textAlign: 'center', fontSize: 14, fontWeight: 'bold', color: '#00205B' },
-  sayfalamaNavigasyonSatiri: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: 10, borderRadius: 10, marginTop: 15, borderWidth: 1, borderColor: '#cbd5e1' },
-  sayfaGezmeButon: { backgroundColor: '#f1f5f9', paddingHorizontal: 15, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' },
-  sayfaNumaraYazisi: { fontWeight: 'bold', color: '#00205B' },
-
-  uyeKartKapsul: { backgroundColor: '#ffffff', borderRadius: 12, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: '#cbd5e1' },
+  dropdownKutusuYazisi: { fontSize: 12, color: '#333', fontWeight: '500' },
+  aramaBar: { backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#cbd5e1', marginBottom: 8, fontSize: 13, color: '#333' },
+  manuelLimitSatiri: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 10, borderRadius: 8, marginBottom: 10, elevation: 1 },
+  manuelLimitInputKutusu: { width: 65, height: 38, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, textAlign: 'center', fontSize: 14, fontWeight: 'bold', color: '#00205B' },
+  uyeKartKapsul: { backgroundColor: '#fff', padding: 12, borderRadius: 10, marginBottom: 8, elevation: 2, borderWidth: 1, borderColor: '#e2e8f0' },
   uyeKartUstSatir: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  uyeKartSagIslemAlani: { alignItems: 'flex-end', gap: 6, marginLeft: 8, maxWidth: '42%' },
-  favoriYildizButon: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, gap: 4 },
+  uyeKartSagIslemAlani: { alignItems: 'flex-end', justifyContent: 'flex-start', gap: 6, marginLeft: 8, flexShrink: 0 },
+  favoriYildizButon: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1' },
   favoriYildizButonAktif: { backgroundColor: '#fef9c3', borderColor: '#facc15' },
-  favoriYildizIkon: { fontSize: 13 },
-  favoriYildizIkonAktif: { fontSize: 13 },
-  favoriYildizYazi: { fontSize: 11, fontWeight: '700', color: '#475569' },
+  favoriYildizIkon: { fontSize: 14, color: '#64748b' },
+  favoriYildizIkonAktif: { color: '#eab308' },
+  favoriYildizYazi: { fontSize: 10, fontWeight: '700', color: '#475569' },
   favoriYildizYaziAktif: { color: '#854d0e' },
-  uyeYolTarifiButon: { backgroundColor: '#16a34a', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, alignItems: 'center' },
-  uyeYolTarifiYazi: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-
-  anlasmaDetayBaslikButon: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 8, paddingHorizontal: 10, paddingBottom: 8, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' },
-  anlasmaDetayBaslikYazi: { fontSize: 12, fontWeight: 'bold', color: '#00205B' },
-  anlasmaDetayOkYazi: { fontSize: 11, fontWeight: 'bold', color: '#475569' },
-  anlasmaDetayAcilirKutu: { marginTop: 6, padding: 10, backgroundColor: '#f0fdf4', borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' },
-  anlasmaDetayMetni: { fontSize: 12, color: '#1e293b', lineHeight: 18 },
-
-  kart: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 12, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: '#cbd5e1' },
-  kartSol: { flex: 1, paddingRight: 10 },
-  kartIsim: { fontSize: 15, fontWeight: 'bold', color: '#00205B' },
+  uyeYolTarifiButon: { backgroundColor: '#007A87', borderWidth: 1, borderColor: '#bfdbfe', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 7, alignItems: 'center' },
+  uyeYolTarifiYazi: { color: '#ffffff', fontSize: 10, fontWeight: 'bold' },
+  //anlasmaDetayBaslikButon: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  //anlasmaDetayBaslikYazi: { fontSize: 12, fontWeight: 'bold', color: '#00205B' },
+  //anlasmaDetayOkYazi: { fontSize: 11, fontWeight: 'bold', color: '#0369a1' },
+  //anlasmaDetayAcilirKutu: { marginTop: 6, padding: 10, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' },
+  //anlasmaDetayMetni: { fontSize: 12, color: '#334155', lineHeight: 18 },
+  kartSol: { flex: 1, marginRight: 8 },
+  kartIsim: { fontSize: 14, fontWeight: 'bold', color: '#00205B' },
   kartKategori: { fontSize: 12, color: '#475569', marginTop: 2 },
   tarihEtiket: { fontSize: 11, color: '#64748b', marginTop: 4 },
-  evrakButon: { backgroundColor: '#f8fafc', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' },
-  yolTarifiButon: { backgroundColor: '#16a34a', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, width: 90, alignItems: 'center' },
-  yolTarifiYazi: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-
-  adminBlok: { backgroundColor: '#ffffff', borderRadius: 12, padding: 15, borderWidth: 1, borderColor: '#cbd5e1' },
-  blokBaslik: { fontSize: 15, fontWeight: 'bold', color: '#00205B', marginBottom: 10 },
-  akordeonBaslikAlani: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  blokBaslikDokunmatik: { fontSize: 15, fontWeight: 'bold', color: '#00205B' },
-  satir: { flexDirection: 'row', alignItems: 'center' },
-  inputEtiket: { fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 5 },
-  inputField: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 10, fontSize: 13, marginBottom: 10, color: '#0f172a' },
-  dosyaYukleKutusu: { backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#94a3b8', borderStyle: 'dashed', borderRadius: 8, padding: 14, alignItems: 'center', marginBottom: 12 },
-  dosyaYukleYazisi: { fontSize: 12, fontWeight: 'bold', color: '#00205B' },
-  kaydetButon: { padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 8 },
-  kaydetButonYazi: { color: '#fff', fontWeight: 'bold', fontSize: 13 },
-
-  sosyalMedyaDisKapsul: { backgroundColor: '#ffffff', borderRadius: 12, padding: 15, marginTop: 15, alignItems: 'center', borderWidth: 1, borderColor: '#cbd5e1' },
-  sosyalMedyaBaslik: { fontSize: 13, fontWeight: 'bold', color: '#00205B', marginBottom: 10 },
+  sayfalamaNavigasyonSatiri: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: 10, borderRadius: 8, marginTop: 8, elevation: 1 },
+  sayfaGezmeButon: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#f1f5f9', borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' },
+  sayfaNumaraYazisi: { fontSize: 12, fontWeight: 'bold', color: '#00205B' },
+  sosyalMedyaDisKapsul: { backgroundColor: '#fff', padding: 14, borderRadius: 10, marginTop: 15, alignItems: 'center', elevation: 2 },
+  sosyalMedyaBaslik: { fontSize: 13, fontWeight: 'bold', color: '#00205B', marginBottom: 6 },
   sosyalIkonlarSatiri: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
-  sosyalIkonKutusu: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' },
-  sosyalIkonResim: { width: 26, height: 26 },
-  copyrightMetni: { textAlign: 'center', fontSize: 11, color: '#64748b', marginTop: 15, marginBottom: 10 },
-
-  modalArkaPlan: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  dropdownMenuKonteyner: { backgroundColor: '#ffffff', borderRadius: 12, padding: 18, width: '90%', maxWidth: 400, maxHeight: '85%', borderWidth: 1, borderColor: '#cbe1d6' },
+  sosyalIkonKutusu: { width: 38, height: 38, borderRadius: 19, overflow: 'hidden', elevation: 1 },
+  sosyalIkonResim: { width: 38, height: 38 },
+  copyrightMetni: { textAlign: 'center', color: '#64748b', fontSize: 11, marginTop: 15, marginBottom: 10 },
+  adminBlok: { backgroundColor: '#fff', padding: 14, borderRadius: 10, elevation: 2 },
+  blokBaslik: { fontSize: 14, fontWeight: 'bold', color: '#00205B', marginBottom: 10 },
+  blokBaslikDokunmatik: { fontSize: 14, fontWeight: 'bold', color: '#00205B', flex: 1 },
+  akordeonBaslikAlani: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  kart: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderRadius: 10, marginBottom: 10, borderWidth: 1 },
+  evrakButon: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' },
+  yolTarifiButon: { backgroundColor: '#e0f2fe', borderWidth: 1, borderColor: '#bae6fd', paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6, width: 90, alignItems: 'center' },
+  yolTarifiYazi: { color: '#0369a1', fontSize: 11, fontWeight: 'bold' },
+  inputEtiket: { fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 4, marginTop: 6 },
+  inputField: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, color: '#333', marginBottom: 6 },
+  dosyaYukleKutusu: { backgroundColor: '#f1f5f9', borderWidth: 1, borderStyle: 'dashed', borderColor: '#64748b', borderRadius: 8, padding: 12, alignItems: 'center', marginBottom: 10 },
+  dosyaYukleYazisi: { fontSize: 12, fontWeight: 'bold', color: '#00205B' },
+  kaydetButon: { paddingVertical: 11, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  kaydetButonYazi: { color: '#fff', fontSize: 13, fontWeight: 'bold' },
+  modalArkaPlan: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 15 },
+  dropdownMenuKonteyner: { width: '90%', maxWidth: 340, backgroundColor: '#fff', borderRadius: 12, padding: 16, elevation: 5 },
   modalBaslikYazOriginal: { fontSize: 15, fontWeight: 'bold', color: '#00205B', marginBottom: 12, textAlign: 'center' },
   modalDikeyKaydirmaAlani: { maxHeight: 280 },
-  dropdownMenuSatir: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  dropdownKapatButon: { padding: 10, borderRadius: 8, alignItems: 'center' },
-  
-   anlasmaDetayBaslikButon: {
+  dropdownMenuSatir: { paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  dropdownKapatButon: { paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  anlasmaDetayBaslikButon: {
   marginTop: 10,
   paddingVertical: 8,
   paddingHorizontal: 12,
